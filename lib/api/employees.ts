@@ -29,6 +29,8 @@ export interface Employee {
     status: "Active" | "Inactive";
     is_supervisor: boolean;
     joinDate: string | null;
+    confirmation_status?: "on_probation" | "confirmed" | "extended" | null;
+    confirmed_at?: string | null;
     exitDate?: string | null;
     exit_type?: UserExitType | string | null;
     exit_date?: string | null;
@@ -102,6 +104,8 @@ function mapUserToEmployee(user: User): Employee {
         status: user.is_active ? "Active" : "Inactive",
         is_supervisor: user.is_supervisor,
         joinDate: user.date_joined || "",
+        confirmation_status: user.confirmation_status ?? null,
+        confirmed_at: user.confirmed_at ?? null,
         exitDate: user.exit_date || null,
         exit_type: user.exit_type || null,
         exit_date: user.exit_date || null,

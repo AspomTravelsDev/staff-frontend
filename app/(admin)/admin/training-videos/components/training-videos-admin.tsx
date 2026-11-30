@@ -28,6 +28,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -76,17 +77,18 @@ import type {
 
 const ADMIN_QUERY_KEY = ["training-videos", "admin"] as const;
 const PROGRESS_QUERY_KEY = ["training-videos", "staff-progress"] as const;
+const CUSTOM_MODULE_VALUE = "__custom__";
 
-function emptyForm(): TrainingVideoInput {
+function emptyForm(defaultModule: string, suggestedOrder: number): TrainingVideoInput {
   return {
     title: "",
     description: "",
-    module: "General Onboarding",
+    module: defaultModule,
     youtube_url: "",
     departments: ["General"],
     is_required: true,
     is_published: true,
-    sort_order: 0,
+    sort_order: suggestedOrder,
     related_guide_url: "",
   };
 }
@@ -121,6 +123,8 @@ export function TrainingVideosAdmin({
     id: string | null;
     values: TrainingVideoInput;
     previewThumbnail: string | null;
+    isCustomModule: boolean;
+    orderManuallyEdited: boolean;
   } | null>(null);
   const [formError, setFormError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<AdminTrainingVideo | null>(
@@ -195,12 +199,33 @@ export function TrainingVideosAdmin({
     },
   });
 
+  function getPlaylistStats(moduleName: string, excludeVideoId: string | null) {
+    const normalized = moduleName.trim().toLowerCase();
+    if (!normalized) {
+      return { count: 0, suggestedOrder: 1 };
+    }
+    const siblings = data.items.filter(
+      (video) =>
+        video.id !== excludeVideoId &&
+        video.module.trim().toLowerCase() === normalized,
+    );
+    if (siblings.length === 0) {
+      return { count: 0, suggestedOrder: 1 };
+    }
+    const maxOrder = Math.max(0, ...siblings.map((v) => v.sort_order ?? 0));
+    return { count: siblings.length, suggestedOrder: maxOrder + 1 };
+  }
+
   function openNewEditor() {
     setFormError("");
+    const defaultModule = data.modules[0] ?? "General Onboarding";
+    const { suggestedOrder } = getPlaylistStats(defaultModule, null);
     setEditor({
       id: null,
-      values: emptyForm(),
+      values: emptyForm(defaultModule, suggestedOrder),
       previewThumbnail: null,
+      isCustomModule: false,
+      orderManuallyEdited: false,
     });
   }
 
@@ -209,6 +234,8 @@ export function TrainingVideosAdmin({
     setEditor({
       id: video.id,
       previewThumbnail: video.thumbnail_url,
+      isCustomModule: !data.modules.includes(video.module),
+      orderManuallyEdited: true,
       values: {
         title: video.title,
         description: video.description ?? "",
@@ -221,6 +248,35 @@ export function TrainingVideosAdmin({
         sort_order: video.sort_order,
         related_guide_url: video.related_guide_url ?? "",
       },
+    });
+  }
+
+  function handleModuleSelect(value: string) {
+    setEditor((old) => {
+      if (!old) return old;
+      if (value === CUSTOM_MODULE_VALUE) {
+        return {
+          ...old,
+          isCustomModule: true,
+          orderManuallyEdited: false,
+          values: {
+            ...old.values,
+            module: "",
+            sort_order: 1,
+          },
+        };
+      }
+      const { suggestedOrder } = getPlaylistStats(value, old.id);
+      return {
+        ...old,
+        isCustomModule: false,
+        orderManuallyEdited: false,
+        values: {
+          ...old.values,
+          module: value,
+          sort_order: suggestedOrder,
+        },
+      };
     });
   }
 
@@ -243,6 +299,10 @@ export function TrainingVideosAdmin({
     }
     if (!editor.values.title.trim()) {
       setFormError("Enter a title for this training video.");
+      return;
+    }
+    if (!editor.values.module.trim()) {
+      setFormError("Select a playlist or enter a custom playlist name.");
       return;
     }
     if (!editor.values.departments.length) {
@@ -763,25 +823,56 @@ export function TrainingVideosAdmin({
 
                 <div className="space-y-2">
                   <Label htmlFor="training-video-module">Module / Playlist</Label>
-                  <Input
-                    id="training-video-module"
-                    list="training-module-presets"
-                    required
-                    maxLength={100}
-                    value={editor.values.module}
-                    onChange={(event) =>
-                      setEditor((old) =>
-                        old
-                          ? { ...old, values: { ...old.values, module: event.target.value } }
-                          : old,
-                      )
+                  <Select
+                    value={
+                      editor.isCustomModule
+                        ? CUSTOM_MODULE_VALUE
+                        : editor.values.module
                     }
-                  />
-                  <datalist id="training-module-presets">
-                    {data.modules.map((mod) => (
-                      <option key={mod} value={mod} />
-                    ))}
-                  </datalist>
+                    onValueChange={handleModuleSelect}
+                  >
+                    <SelectTrigger id="training-video-module" className="w-full">
+                      <SelectValue placeholder="Choose playlist…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {data.modules.map((mod) => (
+                        <SelectItem key={mod} value={mod}>
+                          {mod}
+                        </SelectItem>
+                      ))}
+                      <SelectSeparator />
+                      <SelectItem value={CUSTOM_MODULE_VALUE}>
+                        + Create custom playlist…
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {editor.isCustomModule && (
+                    <Input
+                      id="training-video-custom-module"
+                      required
+                      maxLength={100}
+                      autoFocus
+                      placeholder="Enter custom playlist name…"
+                      value={editor.values.module}
+                      onChange={(event) => {
+                        const nextName = event.target.value;
+                        setEditor((old) => {
+                          if (!old) return old;
+                          const { suggestedOrder } = getPlaylistStats(nextName, old.id);
+                          return {
+                            ...old,
+                            values: {
+                              ...old.values,
+                              module: nextName,
+                              sort_order: old.orderManuallyEdited
+                                ? old.values.sort_order
+                                : suggestedOrder,
+                            },
+                          };
+                        });
+                      }}
+                    />
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -797,15 +888,56 @@ export function TrainingVideosAdmin({
                         old
                           ? {
                               ...old,
+                              orderManuallyEdited: true,
                               values: {
                                 ...old.values,
-                                sort_order: Number(event.target.value) || 0,
+                                sort_order: Math.max(0, Number(event.target.value) || 0),
                               },
                             }
                           : old,
                       )
                     }
                   />
+                  {(() => {
+                    const playlistStats = getPlaylistStats(
+                      editor.values.module,
+                      editor.id,
+                    );
+                    const isCustomOrder =
+                      (editor.values.sort_order ?? 0) !==
+                      playlistStats.suggestedOrder;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                        <span>
+                          {playlistStats.count === 0
+                            ? "First video in this playlist (suggested: 1)"
+                            : `Suggested: ${playlistStats.suggestedOrder} (${playlistStats.count} other video${playlistStats.count === 1 ? "" : "s"} in this playlist)`}
+                        </span>
+                        {isCustomOrder && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditor((old) =>
+                                old
+                                  ? {
+                                      ...old,
+                                      orderManuallyEdited: false,
+                                      values: {
+                                        ...old.values,
+                                        sort_order: playlistStats.suggestedOrder,
+                                      },
+                                    }
+                                  : old,
+                              )
+                            }
+                            className="font-medium text-primary hover:underline cursor-pointer"
+                          >
+                            Use {playlistStats.suggestedOrder}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 

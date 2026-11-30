@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -22,7 +23,6 @@ import {
 } from "@/components/ui/select";
 import {
   GRAPHIC_CATEGORIES,
-  type SocialMediaGraphic,
 } from "@/types/social-media-graphics";
 import {
   ArrowDown,
@@ -30,13 +30,13 @@ import {
   ImagePlus,
   Layers,
   LayoutGrid,
-  Loader2,
   Trash2,
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatFileSize } from "./formatters";
+import type { EnqueueUploadBatchInput } from "./use-graphics-upload-queue";
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_BATCH_FILES = 10;
@@ -57,29 +57,28 @@ interface GraphicUploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialFiles?: File[];
-  onUploaded: (createdCount: number, latestGraphic?: SocialMediaGraphic) => void;
+  onEnqueueUpload: (batch: EnqueueUploadBatchInput) => void;
 }
 
 export function GraphicUploadDialog({
   open,
   onOpenChange,
   initialFiles,
-  onUploaded,
+  onEnqueueUpload,
 }: GraphicUploadDialogProps) {
   const [queued, setQueued] = React.useState<QueuedGraphicFile[]>([]);
   const [mode, setMode] = React.useState<"separate" | "carousel">("separate");
   const [title, setTitle] = React.useState("");
   const [category, setCategory] = React.useState<string>("none");
   const [caption, setCaption] = React.useState("");
+  const [optimize, setOptimize] = React.useState(true);
   const [isDragging, setIsDragging] = React.useState(false);
-  const [isUploading, setIsUploading] = React.useState(false);
-  const [progress, setProgress] = React.useState<{
-    current: number;
-    total: number;
-  } | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const queuedRef = React.useRef<QueuedGraphicFile[]>([]);
-  queuedRef.current = queued;
+
+  React.useEffect(() => {
+    queuedRef.current = queued;
+  }, [queued]);
 
   const revokeQueue = React.useCallback((items: QueuedGraphicFile[]) => {
     for (const item of items) {
@@ -155,11 +154,10 @@ export function GraphicUploadDialog({
     setTitle("");
     setCategory("none");
     setCaption("");
-    setProgress(null);
+    setOptimize(true);
   }, [revokeQueue]);
 
   const handleClose = (nextOpen: boolean) => {
-    if (isUploading) return;
     if (!nextOpen) {
       resetForm();
     }
@@ -185,95 +183,22 @@ export function GraphicUploadDialog({
     });
   };
 
-  const uploadSingleRequest = async (formData: FormData): Promise<SocialMediaGraphic> => {
-    const response = await fetch("/api/social-media/graphics/upload", {
-      method: "POST",
-      body: formData,
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message =
-        payload?.message ||
-        payload?.error ||
-        `Upload failed (status ${response.status})`;
-      throw new Error(message);
-    }
-    return payload.data as SocialMediaGraphic;
-  };
-
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (queued.length === 0 || isUploading) return;
+    if (queued.length === 0) return;
 
-    setIsUploading(true);
     const normalizedCategory = category !== "none" ? category : "";
-    const trimmedCaption = caption.trim();
-    const trimmedTitle = title.trim();
+    onEnqueueUpload({
+      files: queued.map((item) => item.file),
+      mode,
+      title: title.trim(),
+      category: normalizedCategory,
+      caption: caption.trim(),
+      optimize,
+    });
 
-    try {
-      if (queued.length === 1 || mode === "carousel") {
-        setProgress({ current: 1, total: queued.length });
-
-        const firstForm = new FormData();
-        firstForm.append("file", queued[0].file, queued[0].file.name);
-        if (trimmedTitle) firstForm.append("title", trimmedTitle);
-        if (normalizedCategory) firstForm.append("category", normalizedCategory);
-        if (trimmedCaption) firstForm.append("caption", trimmedCaption);
-        firstForm.append("status", "fresh");
-
-        let created = await uploadSingleRequest(firstForm);
-
-        for (let i = 1; i < queued.length; i += 1) {
-          setProgress({ current: i + 1, total: queued.length });
-          const slideForm = new FormData();
-          slideForm.append("graphic_id", created.id);
-          slideForm.append("file", queued[i].file, queued[i].file.name);
-          created = await uploadSingleRequest(slideForm);
-        }
-
-        toast.success(
-          queued.length > 1
-            ? `Uploaded carousel with ${queued.length} slides to Fresh.`
-            : `"${created.title}" added to Fresh.`
-        );
-        resetForm();
-        onOpenChange(false);
-        onUploaded(1, created);
-      } else {
-        let uploadedCount = 0;
-        let latest: SocialMediaGraphic | undefined;
-        const remaining = [...queued];
-
-        for (let i = 0; i < queued.length; i += 1) {
-          const entry = queued[i];
-          setProgress({ current: i + 1, total: queued.length });
-          const itemForm = new FormData();
-          itemForm.append("file", entry.file, entry.file.name);
-          if (normalizedCategory) itemForm.append("category", normalizedCategory);
-          if (trimmedCaption) itemForm.append("caption", trimmedCaption);
-          itemForm.append("status", "fresh");
-
-          latest = await uploadSingleRequest(itemForm);
-          uploadedCount += 1;
-          URL.revokeObjectURL(entry.previewUrl);
-          const idx = remaining.findIndex((r) => r.id === entry.id);
-          if (idx !== -1) remaining.splice(idx, 1);
-        }
-
-        toast.success(`Uploaded ${uploadedCount} graphics to Fresh.`);
-        setQueued(remaining);
-        resetForm();
-        onOpenChange(false);
-        onUploaded(uploadedCount, latest);
-      }
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Failed to upload graphic.";
-      toast.error(message);
-    } finally {
-      setIsUploading(false);
-      setProgress(null);
-    }
+    resetForm();
+    onOpenChange(false);
   };
 
   const showSingleTitleField = queued.length <= 1 || mode === "carousel";
@@ -406,7 +331,7 @@ export function GraphicUploadDialog({
                             <>
                               <button
                                 type="button"
-                                disabled={idx === 0 || isUploading}
+                                disabled={idx === 0}
                                 onClick={() => moveFile(idx, -1)}
                                 aria-label={`Move ${item.file.name} earlier`}
                                 className="flex size-6 items-center justify-center rounded bg-background/90 text-foreground shadow-xs hover:bg-background disabled:opacity-40 cursor-pointer"
@@ -415,7 +340,7 @@ export function GraphicUploadDialog({
                               </button>
                               <button
                                 type="button"
-                                disabled={idx === queued.length - 1 || isUploading}
+                                disabled={idx === queued.length - 1}
                                 onClick={() => moveFile(idx, 1)}
                                 aria-label={`Move ${item.file.name} later`}
                                 className="flex size-6 items-center justify-center rounded bg-background/90 text-foreground shadow-xs hover:bg-background disabled:opacity-40 cursor-pointer"
@@ -426,7 +351,6 @@ export function GraphicUploadDialog({
                           )}
                           <button
                             type="button"
-                            disabled={isUploading}
                             onClick={() => removeFile(item.id)}
                             aria-label={`Remove ${item.file.name}`}
                             className="flex size-6 items-center justify-center rounded bg-background/90 text-destructive shadow-xs hover:bg-destructive hover:text-white cursor-pointer"
@@ -459,7 +383,6 @@ export function GraphicUploadDialog({
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Defaults to file name"
                     className="h-9"
-                    disabled={isUploading}
                   />
                 </div>
               )}
@@ -471,7 +394,6 @@ export function GraphicUploadDialog({
                 <Select
                   value={category}
                   onValueChange={setCategory}
-                  disabled={isUploading}
                 >
                   <SelectTrigger id="graphic-upload-category" className="h-9 w-full">
                     <SelectValue placeholder="Choose category..." />
@@ -504,18 +426,35 @@ export function GraphicUploadDialog({
                 onChange={(e) => setCaption(e.target.value)}
                 placeholder="Leave blank if another officer will write the caption later..."
                 className="min-h-20 resize-y"
-                disabled={isUploading}
               />
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-lg border bg-muted/20 px-3 py-2.5">
+              <Checkbox
+                id="graphic-upload-optimize"
+                checked={optimize}
+                onCheckedChange={(checked) => setOptimize(Boolean(checked))}
+                className="mt-0.5"
+              />
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="graphic-upload-optimize"
+                  className="text-xs font-medium leading-none cursor-pointer"
+                >
+                  Optimize large images before upload
+                </Label>
+                <p className="text-[11px] text-muted-foreground leading-snug">
+                  Converts heavy files or images over 2400px to high-quality WebP (keeps transparency &amp; GIFs). Uncheck to upload raw originals.
+                </p>
+              </div>
             </div>
           </div>
 
           <DialogFooter className="border-t px-5 py-3 bg-muted/20 flex items-center justify-between sm:justify-between">
             <span className="text-xs text-muted-foreground tabular-nums">
-              {progress
-                ? `Uploading ${progress.current} of ${progress.total}…`
-                : queued.length > 0
-                  ? `${queued.length} file${queued.length > 1 ? "s" : ""} ready`
-                  : "Select at least 1 image"}
+              {queued.length > 0
+                ? `${queued.length} file${queued.length > 1 ? "s" : ""} ready`
+                : "Select at least 1 image"}
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -523,26 +462,16 @@ export function GraphicUploadDialog({
                 variant="outline"
                 size="lg"
                 onClick={() => handleClose(false)}
-                disabled={isUploading}
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 size="lg"
-                disabled={queued.length === 0 || isUploading}
+                disabled={queued.length === 0}
               >
-                {isUploading ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    Uploading…
-                  </>
-                ) : (
-                  <>
-                    <Upload className="size-4" />
-                    Upload to Fresh
-                  </>
-                )}
+                <Upload className="size-4" />
+                Queue Upload
               </Button>
             </div>
           </DialogFooter>

@@ -91,7 +91,7 @@ export interface SocialMediaGraphicsPageResponse {
     total: number;
     has_more: boolean;
   };
-  counts: SocialMediaGraphicsCounts;
+  counts?: SocialMediaGraphicsCounts | null;
 }
 
 export function getGraphicMediaUrl(

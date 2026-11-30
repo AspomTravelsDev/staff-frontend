@@ -16,6 +16,7 @@ export interface AppraisalSectionComments {
 export interface AppraisalAnswer {
   criterion_id: string;
   rating: Rating | null;
+  is_not_applicable?: boolean;
   comment: string | null;
   evidence: string | null;
 }

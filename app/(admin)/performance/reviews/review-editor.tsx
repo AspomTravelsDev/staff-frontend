@@ -255,7 +255,9 @@ export function ReviewEditor({ initialReview }: { initialReview: ReviewDetail })
               </TableHeader>
               <TableBody>
                 {review.criteria.map((criterion, index) => {
-                  const staffRating = staffAssessment?.answers.find((answer) => answer.criterion_id === criterion.id)?.rating;
+                  const staffAnswer = staffAssessment?.answers.find((answer) => answer.criterion_id === criterion.id);
+                  const staffIsNa = Boolean(staffAnswer?.is_not_applicable);
+                  const staffRating = staffIsNa ? null : staffAnswer?.rating;
                   const staffScale = appraisalRatingScale.find((item) => item.value === staffRating);
                   const ownRating = values.answers[index]?.rating ?? null;
                   const ownScale = appraisalRatingScale.find((item) => item.value === ownRating);
@@ -264,8 +266,30 @@ export function ReviewEditor({ initialReview }: { initialReview: ReviewDetail })
                       <TableCell className="max-w-80 font-medium">
                         {criterion.key_result_area && <span className="mb-1 block text-xs font-normal text-muted-foreground">{criterion.key_result_area}</span>}
                         {criterion.name}
+                        {review.type !== "appraisal" && staffAnswer?.comment && (
+                          <span className="mt-1 block whitespace-pre-wrap text-xs font-normal text-muted-foreground">
+                            {staffIsNa ? "N/A justification: " : "Staff comment: "}
+                            {staffAnswer.comment}
+                          </span>
+                        )}
                       </TableCell>
-                      {staffAssessment && <TableCell>{staffScale ? <><span className="font-semibold tabular-nums">{staffScale.value} / 5</span><span className="mt-0.5 block text-xs text-muted-foreground">{appraisalScaleLabels[staffScale.value - 1]}</span></> : "—"}</TableCell>}
+                      {staffAssessment && (
+                        <TableCell>
+                          {staffIsNa ? (
+                            <>
+                              <span className="inline-block rounded bg-muted px-2 py-0.5 text-xs font-semibold">N/A</span>
+                              <span className="mt-0.5 block text-xs text-muted-foreground">Not applicable</span>
+                            </>
+                          ) : staffScale ? (
+                            <>
+                              <span className="font-semibold tabular-nums">{staffScale.value} / 5</span>
+                              <span className="mt-0.5 block text-xs text-muted-foreground">{appraisalScaleLabels[staffScale.value - 1]}</span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                      )}
                       {isStructured && (review.can_review || Boolean(review.assessment)) && (
                         <TableCell>
                           {review.can_review ? (

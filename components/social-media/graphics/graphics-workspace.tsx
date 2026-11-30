@@ -53,6 +53,8 @@ import { cn } from "@/lib/utils";
 import { GraphicCard } from "./graphic-card";
 import { GraphicDetailDialog } from "./graphic-detail-dialog";
 import { GraphicUploadDialog } from "./graphic-upload-dialog";
+import { UploadQueueTray } from "./upload-queue-tray";
+import { useGraphicsUploadQueue } from "./use-graphics-upload-queue";
 
 const EMPTY_COUNTS: SocialMediaGraphicsCounts = {
   fresh: 0,
@@ -158,6 +160,20 @@ export function SocialMediaGraphicsWorkspace() {
       queryKey: ["social-media-graphics"],
     });
   }, [queryClient]);
+
+  const {
+    jobs: uploadJobs,
+    enqueueBatch,
+    retryJob,
+    retryAllFailed,
+    clearCompleted,
+    dismissAll,
+  } = useGraphicsUploadQueue({
+    onItemUploaded: () => {
+      setStatus("fresh");
+      void invalidateBoard();
+    },
+  });
 
   const patchGraphicInCache = React.useCallback(
     (updated: SocialMediaGraphic) => {
@@ -752,10 +768,15 @@ export function SocialMediaGraphicsWorkspace() {
           if (!next) setDroppedFiles(undefined);
         }}
         initialFiles={droppedFiles}
-        onUploaded={() => {
-          setStatus("fresh");
-          void invalidateBoard();
-        }}
+        onEnqueueUpload={enqueueBatch}
+      />
+
+      <UploadQueueTray
+        jobs={uploadJobs}
+        onRetryJob={retryJob}
+        onRetryAllFailed={retryAllFailed}
+        onClearCompleted={clearCompleted}
+        onDismissAll={dismissAll}
       />
 
       <GraphicDetailDialog

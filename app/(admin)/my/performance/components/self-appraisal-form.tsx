@@ -83,10 +83,14 @@ export function SelfAppraisalForm({
   const dirty =
     JSON.stringify(values) !== JSON.stringify(selfAssessmentValues(appraisal));
   const isStructured = appraisal.type === "appraisal";
+  const notApplicableCount = isStructured
+    ? 0
+    : values.answers.filter((answer) => Boolean(answer.is_not_applicable)).length;
   const answered = values.answers.filter(
-    (answer) => answer.rating !== null,
+    (answer) => !answer.is_not_applicable && answer.rating !== null,
   ).length;
   const total = appraisal.criteria.length;
+  const applicableTotal = Math.max(0, total - notApplicableCount);
   const currentTotal = values.answers.reduce(
     (sum, answer) => sum + (answer.rating ?? 0),
     0,
@@ -129,6 +133,7 @@ export function SelfAppraisalForm({
         answerIndex === index
           ? ({
               ...answer,
+              is_not_applicable: false,
               rating:
                 numericValue !== null &&
                 Number.isInteger(numericValue) &&
@@ -139,6 +144,23 @@ export function SelfAppraisalForm({
             } as AppraisalAnswer)
           : answer,
       ),
+    }));
+    setError("");
+  }
+
+  function toggleNotApplicable(index: number) {
+    if (isStructured) return;
+    setValues((previous) => ({
+      ...previous,
+      answers: previous.answers.map((answer, answerIndex) => {
+        if (answerIndex !== index) return answer;
+        const nextNa = !answer.is_not_applicable;
+        return {
+          ...answer,
+          is_not_applicable: nextNa,
+          rating: nextNa ? null : answer.rating,
+        };
+      }),
     }));
     setError("");
   }
@@ -208,12 +230,32 @@ export function SelfAppraisalForm({
       );
       return;
     }
+    if (!isStructured) {
+      const missingCommentIndex = values.answers.findIndex(
+        (answer) => answer.is_not_applicable && !(answer.comment ?? "").trim(),
+      );
+      if (missingCommentIndex !== -1) {
+        setError(
+          "Add a justification comment for every KPI marked N/A before submitting.",
+        );
+        document
+          .querySelectorAll<HTMLTextAreaElement>("[data-self-comment]")
+          [missingCommentIndex]?.focus();
+        return;
+      }
+      if (!values.answers.some((answer) => !answer.is_not_applicable && answer.rating !== null)) {
+        setError("Rate at least one KPI from 1 to 5 before submitting.");
+        return;
+      }
+    }
     const missingIndex = values.answers.findIndex(
-      (answer) => answer.rating === null,
+      (answer) => !answer.is_not_applicable && answer.rating === null,
     );
     if (missingIndex !== -1) {
       setError(
-        `Rate every ${isStructured ? "criterion" : "KPI"} from 1 to 5 before submitting. You can save an incomplete draft.`,
+        isStructured
+          ? "Rate every criterion from 1 to 5 before submitting. You can save an incomplete draft."
+          : "Rate every KPI from 1 to 5 or mark it N/A before submitting. You can save an incomplete draft.",
       );
       const inputs = Array.from(
         document.querySelectorAll<HTMLInputElement>("[data-self-rating]"),
@@ -386,7 +428,7 @@ export function SelfAppraisalForm({
                 ))}
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                Enter a whole number from 1 to 5. Press Enter in a rating field
+                Enter a whole number from 1 to 5{!isStructured ? ", or mark N/A with a justification if a KPI does not apply" : ""}. Press Enter in a rating field
                 to move to the next {isStructured ? "criterion" : "KPI"}.
               </p>
             </div>
@@ -441,33 +483,59 @@ export function SelfAppraisalForm({
                           )}
                         </TableCell>
                         <TableCell className="align-top">
-                          <Input
-                            data-self-rating
-                            disabled={pending}
-                            className="h-11 w-20 border-2 border-primary/40 bg-primary/5 px-3 text-center text-lg font-semibold tabular-nums shadow-sm focus-visible:border-primary focus-visible:bg-background"
-                            type="number"
-                            min={1}
-                            max={5}
-                            step={1}
-                            inputMode="numeric"
-                            aria-label={`Your rating for ${criterion.name}`}
-                            value={answer?.rating?.toString() ?? ""}
-                            onKeyDown={(event) => focusNextRating(event, index)}
-                            onChange={(event) =>
-                              updateRating(index, event.target.value)
-                            }
-                          />
+                          <div className="flex items-center gap-2">
+                            <Input
+                              data-self-rating
+                              disabled={pending || Boolean(answer?.is_not_applicable)}
+                              className="h-11 w-20 border-2 border-primary/40 bg-primary/5 px-3 text-center text-lg font-semibold tabular-nums shadow-sm focus-visible:border-primary focus-visible:bg-background disabled:opacity-50"
+                              type="number"
+                              min={1}
+                              max={5}
+                              step={1}
+                              inputMode="numeric"
+                              placeholder={answer?.is_not_applicable ? "N/A" : undefined}
+                              aria-label={`Your rating for ${criterion.name}`}
+                              value={answer?.is_not_applicable ? "" : (answer?.rating?.toString() ?? "")}
+                              onKeyDown={(event) => focusNextRating(event, index)}
+                              onChange={(event) =>
+                                updateRating(index, event.target.value)
+                              }
+                            />
+                            {!isStructured && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={answer?.is_not_applicable ? "default" : "outline"}
+                                disabled={pending}
+                                aria-pressed={Boolean(answer?.is_not_applicable)}
+                                aria-label={`Mark ${criterion.name} as Not Applicable`}
+                                onClick={() => toggleNotApplicable(index)}
+                              >
+                                N/A
+                              </Button>
+                            )}
+                          </div>
                         </TableCell>
                         {!isStructured && (
                           <TableCell className="align-top">
                             <Textarea
+                              data-self-comment
                               rows={2}
                               maxLength={3000}
+                              className={
+                                answer?.is_not_applicable && !(answer?.comment ?? "").trim()
+                                  ? "border-amber-500 focus-visible:ring-amber-500"
+                                  : undefined
+                              }
                               value={answer?.comment ?? ""}
                               onChange={(event) =>
                                 updateAnswerComment(index, event.target.value)
                               }
-                              placeholder="Add context for your rating."
+                              placeholder={
+                                answer?.is_not_applicable
+                                  ? "Required: explain why this KPI does not apply."
+                                  : "Add context for your rating."
+                              }
                             />
                           </TableCell>
                         )}
@@ -484,7 +552,7 @@ export function SelfAppraisalForm({
                   Your current total
                 </p>
                 <p className="text-lg font-semibold tabular-nums">
-                  {currentTotal} / {total * 5}
+                  {currentTotal} / {applicableTotal * 5}
                 </p>
               </div>
               <div className="text-right">
@@ -495,7 +563,7 @@ export function SelfAppraisalForm({
                   {currentAverage === null ? "—" : currentAverage.toFixed(2)} /
                   5{" "}
                   <span className="text-xs font-normal">
-                    ({answered}/{total} rated)
+                    ({answered}/{applicableTotal} rated{notApplicableCount > 0 ? ` · ${notApplicableCount} N/A` : ""})
                   </span>
                 </p>
               </div>

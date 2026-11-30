@@ -19,44 +19,84 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const incoming = await request.formData();
-    const rawGraphicId = incoming.get("graphic_id");
-    const graphicId =
-      typeof rawGraphicId === "string" && rawGraphicId.trim() !== ""
-        ? rawGraphicId.trim()
+    const queryGraphicIdRaw = request.nextUrl.searchParams.get("graphic_id");
+    const queryGraphicId =
+      queryGraphicIdRaw && queryGraphicIdRaw.trim() !== ""
+        ? queryGraphicIdRaw.trim()
         : null;
 
-    if (graphicId && !UUID_PATTERN.test(graphicId)) {
+    if (queryGraphicId && !UUID_PATTERN.test(queryGraphicId)) {
       return NextResponse.json(
         { message: "Invalid graphic identifier." },
         { status: 400 }
       );
     }
 
-    const forwardForm = new FormData();
-    for (const [key, value] of incoming.entries()) {
-      if (key === "graphic_id") continue;
-      if (value instanceof Blob) {
-        const fileName = (value as File).name || "graphic";
-        forwardForm.append(key, value, fileName);
-      } else {
-        forwardForm.append(key, value);
+    const shouldStream =
+      request.nextUrl.searchParams.get("stream") === "1" ||
+      Boolean(queryGraphicId);
+    const incomingContentType = request.headers.get("content-type");
+
+    let backendRes: Response;
+
+    if (shouldStream && request.body && incomingContentType) {
+      const endpoint = queryGraphicId
+        ? `${API_URL}/api/social-media/graphics/${encodeURIComponent(queryGraphicId)}/items`
+        : `${API_URL}/api/social-media/graphics`;
+
+      const fetchInit: RequestInit & { duplex?: "half" } = {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+          "Content-Type": incomingContentType,
+        },
+        body: request.body,
+        cache: "no-store",
+        duplex: "half",
+      };
+
+      backendRes = await fetch(endpoint, fetchInit);
+    } else {
+      const incoming = await request.formData();
+      const rawGraphicId = incoming.get("graphic_id");
+      const graphicId =
+        typeof rawGraphicId === "string" && rawGraphicId.trim() !== ""
+          ? rawGraphicId.trim()
+          : null;
+
+      if (graphicId && !UUID_PATTERN.test(graphicId)) {
+        return NextResponse.json(
+          { message: "Invalid graphic identifier." },
+          { status: 400 }
+        );
       }
+
+      const forwardForm = new FormData();
+      for (const [key, value] of incoming.entries()) {
+        if (key === "graphic_id") continue;
+        if (value instanceof Blob) {
+          const fileName = (value as File).name || "graphic";
+          forwardForm.append(key, value, fileName);
+        } else {
+          forwardForm.append(key, value);
+        }
+      }
+
+      const endpoint = graphicId
+        ? `${API_URL}/api/social-media/graphics/${encodeURIComponent(graphicId)}/items`
+        : `${API_URL}/api/social-media/graphics`;
+
+      backendRes = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: forwardForm,
+        cache: "no-store",
+      });
     }
-
-    const endpoint = graphicId
-      ? `${API_URL}/api/social-media/graphics/${encodeURIComponent(graphicId)}/items`
-      : `${API_URL}/api/social-media/graphics`;
-
-    const backendRes = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: forwardForm,
-      cache: "no-store",
-    });
 
     const text = await backendRes.text();
     let payload: unknown = {};

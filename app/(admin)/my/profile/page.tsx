@@ -12,7 +12,9 @@ import { getRoleLabel } from "@/types/user-types";
 import { AvatarUpload } from "@/components/avatar-upload";
 import { ProfileForm } from "@/components/profile-form";
 import { getMyAwards } from "@/lib/api/awards";
+import { getMyProbation } from "@/lib/api/probation";
 import { AwardsCard } from "./components/awards-card";
+import { ProbationCard } from "./components/probation-card";
 import { getInitials } from "@/lib/utils";
 
 export default async function ProfilePage() {
@@ -22,9 +24,10 @@ export default async function ProfilePage() {
     redirect("/auth/login");
   }
 
-  // Fetch awards concurrently with user data if possible, but safe here
-  // Ideally we would Promise.all but getCurrentUser is needed for auth check
-  const awards = await getMyAwards().catch(() => []); // Fail gracefully if awards API errors
+  const [awards, probation] = await Promise.all([
+    getMyAwards().catch(() => []),
+    getMyProbation().catch(() => null),
+  ]);
 
   const initials = getInitials(user.name);
 
@@ -38,10 +41,10 @@ export default async function ProfilePage() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-3">
-        {/* Left Column: Awards & Stats (could add more later) */}
+        {/* Left Column: Probation & Awards */}
         <div className="space-y-6 md:col-span-1 order-2 md:order-1">
+          <ProbationCard probation={probation} />
           <AwardsCard awards={awards} />
-          {/* Potential Attendance Summary could go here too */}
         </div>
 
         {/* Right Column: Profile Form (Main Content) */}

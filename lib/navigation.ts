@@ -24,6 +24,7 @@ import {
   Ticket,
   Images,
   Video,
+  UserCheck,
 } from "lucide-react";
 import type { UserRole } from "@/types/user-types";
 import { ANNOUNCEMENT_REVIEW_ROLES, canReviewAnnouncements } from "@/lib/announcement-review-access";
@@ -114,6 +115,14 @@ export const departmentNav: NavItem[] = [
     url: "/hr/celebrations",
     icon: LayoutDashboard,
     allowedRoles: ["hr"],
+  },
+  {
+    title: "Probation Tracker",
+    url: "/hr/probation",
+    icon: UserCheck,
+    allowedRoles: ["hr"],
+    badgeKey: "probationDue",
+    badgeLabel: "Probation reviews due or overdue",
   },
   {
     title: "Visa Applications",
@@ -486,6 +495,14 @@ export const departmentNav: NavItem[] = [
     badgeLabel: "Performance reviews ready for your review",
   },
   {
+    title: "Probation Evaluations",
+    url: "/performance/probation",
+    icon: ClipboardList,
+    allowedRoles: ["hr", "super"],
+    badgeKey: "probationEvaluations",
+    badgeLabel: "Probation evaluations awaiting your review",
+  },
+  {
     title: "General Attendance",
     url: "/attendance",
     icon: CalendarCheck,
@@ -777,6 +794,10 @@ export function getNavigationForUser(user: {
   if (user.is_active !== false && user.is_supervisor && !user.is_department_account && !department.some(item => item.url === "/compliance")) {
     const compliance = departmentNav.find(item => item.url === "/compliance");
     if (compliance) department.push(compliance);
+  }
+  if (user.is_active !== false && user.is_supervisor && !user.is_department_account && !department.some(item => item.url === "/performance/probation")) {
+    const probationEvalNav = departmentNav.find(item => item.url === "/performance/probation");
+    if (probationEvalNav) department.push(probationEvalNav);
   }
   if (
     user.id === "019c56b9-09c2-729b-84de-a13bfc2b8e8d" &&

@@ -54,6 +54,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { optimizeGraphicImage } from "@/lib/social-media-image-optimizer";
+import {
+  buildCarouselBatches,
+  uploadGraphicWithProgress,
+} from "@/lib/social-media-upload-queue";
 import {
   copyTextToClipboard,
   formatDateTime,
@@ -253,31 +258,43 @@ export function GraphicDetailDialog({
 
   const handleAddSlides = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
+    const rawFiles = Array.from(fileList);
+    const validFiles = rawFiles.filter((file) => {
+      if (file.size > 15 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds the 15 MB limit.`);
+        return false;
+      }
+      return true;
+    });
+    if (validFiles.length === 0) return;
+
     setIsAddingSlides(true);
     try {
+      const optimized = await Promise.all(
+        validFiles.map((file) => optimizeGraphicImage(file))
+      );
+      const readyFiles = optimized.map((item) => item.file);
+      const batches = buildCarouselBatches(readyFiles);
+
       let latest: SocialMediaGraphic = graphic;
-      for (const file of files) {
-        if (file.size > 15 * 1024 * 1024) {
-          toast.error(`${file.name} exceeds the 15 MB limit.`);
-          continue;
-        }
+      for (const batch of batches) {
         const form = new FormData();
-        form.append("graphic_id", graphic.id);
-        form.append("file", file, file.name);
-        const response = await fetch("/api/social-media/graphics/upload", {
-          method: "POST",
-          body: form,
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(payload?.message || "Failed to add slide.");
+        for (const file of batch) {
+          form.append("files[]", file, file.name);
         }
-        latest = payload.data as SocialMediaGraphic;
+        latest = await uploadGraphicWithProgress({
+          formData: form,
+          graphicId: graphic.id,
+        });
       }
+
       onGraphicUpdated(latest);
       setSlideIndex(Math.max(0, latest.items.length - 1));
-      toast.success("Slide added to carousel");
+      toast.success(
+        readyFiles.length > 1
+          ? `Added ${readyFiles.length} slides to carousel`
+          : "Slide added to carousel"
+      );
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Failed to add slide."

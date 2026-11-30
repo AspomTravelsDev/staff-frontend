@@ -47,15 +47,19 @@ export async function GET(
       }
     );
 
+    const defaultCacheControl =
+      variant === "original"
+        ? "private, no-store"
+        : "private, max-age=31536000, immutable";
+
     if (backendRes.status === 304) {
       const etag = backendRes.headers.get("etag");
+      const cacheControl =
+        backendRes.headers.get("cache-control") || defaultCacheControl;
       return new NextResponse(null, {
         status: 304,
         headers: {
-          "Cache-Control":
-            variant === "original"
-              ? "private, no-store"
-              : "private, max-age=31536000, immutable",
+          "Cache-Control": cacheControl,
           ...(etag ? { ETag: etag } : {}),
         },
       });
@@ -72,14 +76,13 @@ export async function GET(
     const contentLength = backendRes.headers.get("content-length");
     const contentDisposition = backendRes.headers.get("content-disposition");
     const etag = backendRes.headers.get("etag");
+    const cacheControl =
+      backendRes.headers.get("cache-control") || defaultCacheControl;
 
     const responseHeaders: Record<string, string> = {
       "Content-Type": contentType,
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control":
-        variant === "original"
-          ? "private, no-store"
-          : "private, max-age=31536000, immutable",
+      "Cache-Control": cacheControl,
     };
 
     if (contentLength) {

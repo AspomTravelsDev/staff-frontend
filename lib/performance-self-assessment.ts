@@ -21,6 +21,7 @@ export function assessmentValues(criteria: PeriodCriterion[], assessment: Apprai
     section_comments: assessment?.section_comments ?? {},
     answers: criteria.map((criterion) => ({
       criterion_id: criterion.id, rating: saved.get(criterion.id)?.rating ?? null,
+      is_not_applicable: Boolean(saved.get(criterion.id)?.is_not_applicable),
       comment: saved.get(criterion.id)?.comment ?? "", evidence: saved.get(criterion.id)?.evidence ?? "",
     })),
   };

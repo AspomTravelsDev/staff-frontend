@@ -84,12 +84,14 @@ export function YouTubeTrainingPlayer({
   title,
   initialSeconds = 0,
   autoplay = true,
+  className,
   onProgress,
 }: {
   videoId: string;
   title: string;
   initialSeconds?: number;
   autoplay?: boolean;
+  className?: string;
   onProgress: (payload: {
     watchedSeconds: number;
     durationSeconds: number | null;
@@ -98,12 +100,35 @@ export function YouTubeTrainingPlayer({
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onProgressRef = useRef(onProgress);
-  onProgressRef.current = onProgress;
+  const initialSecondsRef = useRef(initialSeconds);
+  const autoplayRef = useRef(autoplay);
+  const titleRef = useRef(title);
+
+  useEffect(() => {
+    onProgressRef.current = onProgress;
+  }, [onProgress]);
+
+  useEffect(() => {
+    initialSecondsRef.current = initialSeconds;
+  }, [initialSeconds]);
+
+  useEffect(() => {
+    autoplayRef.current = autoplay;
+  }, [autoplay]);
+
+  useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
 
   useEffect(() => {
     let active = true;
     let player: YouTubePlayerInstance | null = null;
     let pollTimer: ReturnType<typeof setInterval> | null = null;
+    const container = containerRef.current;
+
+    const startAt = initialSecondsRef.current;
+    const shouldAutoplay = autoplayRef.current;
+    const videoTitle = titleRef.current;
 
     const emitSnapshot = (target: YouTubePlayerInstance, completed = false) => {
       const rawCurrent = target.getCurrentTime?.() ?? 0;
@@ -136,17 +161,17 @@ export function YouTubeTrainingPlayer({
           width: "100%",
           height: "100%",
           playerVars: {
-            autoplay: autoplay ? 1 : 0,
+            autoplay: shouldAutoplay ? 1 : 0,
             rel: 0,
             modestbranding: 1,
             playsinline: 1,
-            start: initialSeconds > 5 ? Math.floor(initialSeconds) : undefined,
+            start: startAt > 5 ? Math.floor(startAt) : undefined,
             origin: window.location.origin,
           },
           events: {
             onReady: ({ target }) => {
               const rawDuration = target.getDuration?.() ?? 0;
-              if (rawDuration > 0 && initialSeconds === 0) {
+              if (rawDuration > 0 && startAt === 0) {
                 onProgressRef.current({
                   watchedSeconds: 0,
                   durationSeconds: Math.round(rawDuration),
@@ -175,12 +200,12 @@ export function YouTubeTrainingPlayer({
         const params = new URLSearchParams({
           rel: "0",
           modestbranding: "1",
-          autoplay: autoplay ? "1" : "0",
+          autoplay: shouldAutoplay ? "1" : "0",
         });
-        if (initialSeconds > 5) {
-          params.set("start", String(Math.floor(initialSeconds)));
+        if (startAt > 5) {
+          params.set("start", String(Math.floor(startAt)));
         }
-        containerRef.current.innerHTML = `<iframe class="h-full w-full border-0" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}" title="${title.replace(/"/g, "&quot;")}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+        containerRef.current.innerHTML = `<iframe class="h-full w-full border-0" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}" title="${videoTitle.replace(/"/g, "&quot;")}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
       });
 
     return () => {
@@ -191,16 +216,16 @@ export function YouTubeTrainingPlayer({
       } catch {
         // Ignore teardown errors on unmounted frames
       }
-      if (containerRef.current) {
-        containerRef.current.innerHTML = "";
+      if (container) {
+        container.innerHTML = "";
       }
     };
-  }, [videoId, title, autoplay, initialSeconds]);
+  }, [videoId]);
 
   return (
     <div
       ref={containerRef}
-      className="aspect-video w-full overflow-hidden rounded-xl bg-slate-950"
+      className={className ?? "aspect-video w-full overflow-hidden rounded-lg bg-slate-950"}
       aria-label={`Video player: ${title}`}
     />
   );

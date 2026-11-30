@@ -188,6 +188,8 @@ export interface User {
     is_supervisor: boolean;
     gross_pay: string;
     date_joined: string | null; // ISO date string (YYYY-MM-DD)
+    confirmation_status?: "on_probation" | "confirmed" | "extended" | null;
+    confirmed_at?: string | null;
     created_at: string;
     updated_at: string;
     dob: string | null;

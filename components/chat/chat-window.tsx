@@ -31,6 +31,7 @@ import {
   MessageSquare,
   File,
   Image as ImageIcon,
+  Video as VideoIcon,
   Check,
   ArrowLeft,
   Copy,
@@ -54,6 +55,7 @@ import {
   searchMessagesInChat,
 } from "@/lib/chat-message-state";
 import { ChatImageAttachment } from "./chat-image-attachment";
+import { ChatVideoAttachment } from "./chat-video-attachment";
 import { MessageReceipt } from "./message-receipt";
 import { CreateSecretModal } from "./create-secret-modal";
 import { SecretCapsuleCard } from "./secret-capsule-card";
@@ -876,14 +878,22 @@ export function ChatWindow({
     "image/bmp",
     "image/webp",
     "text/plain",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+    "video/ogg",
   ];
 
   const ACCEPT_ATTRIBUTE =
-    ".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.gif,.bmp,.webp,.txt";
-  const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+    ".pdf,.doc,.docx,.xls,.xlsx,.csv,.png,.jpg,.jpeg,.gif,.bmp,.webp,.txt,.mp4,.webm,.mov,.ogv";
+  const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15MB hard limit per file
+  const MAX_TOTAL_ATTACHMENTS_BYTES = 18 * 1024 * 1024; // 18MB hard limit per message
+  const MAX_ATTACHMENTS_PER_MESSAGE = 5;
 
   function addFiles(filesArray: File[]) {
     const validFiles: File[] = [];
+    let runningCount = selectedFiles.length;
+    let runningBytes = selectedFiles.reduce((sum, f) => sum + f.size, 0);
 
     filesArray.forEach((file) => {
       const isValidType =
@@ -892,18 +902,27 @@ export function ChatWindow({
           (type) =>
             type.startsWith("image/") && file.type.startsWith("image/"),
         );
-      const isValidSize = file.size <= MAX_FILE_SIZE_BYTES;
 
       if (!isValidType) {
         toast.error(
-          `"${file.name}" is not a supported file format. Allowed: PDF, Word, Excel, CSV, Images (PNG, JPG, WebP, GIF), Text.`,
+          `"${file.name}" is not a supported file format. Allowed: PDF, Word, Excel, CSV, Images (PNG, JPG, WebP, GIF), Videos (MP4, WebM, MOV, OGV), Text.`,
         );
-      } else if (!isValidSize) {
+      } else if (file.size > MAX_FILE_SIZE_BYTES) {
         toast.error(
-          `"${file.name}" exceeds the maximum 10MB file size limit.`,
+          `"${file.name}" exceeds the hard 15 MB per-file size limit.`,
+        );
+      } else if (runningCount >= MAX_ATTACHMENTS_PER_MESSAGE) {
+        toast.error(
+          `You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} files per message.`,
+        );
+      } else if (runningBytes + file.size > MAX_TOTAL_ATTACHMENTS_BYTES) {
+        toast.error(
+          `Adding "${file.name}" exceeds the 18 MB total attachment limit per message.`,
         );
       } else {
         validFiles.push(file);
+        runningCount += 1;
+        runningBytes += file.size;
       }
     });
 
@@ -1222,6 +1241,9 @@ export function ChatWindow({
                                     {att.mime_type.startsWith("image/") && !att.id.startsWith("temp-") && (
                                       <ChatImageAttachment attachment={att} />
                                     )}
+                                    {att.mime_type.startsWith("video/") && !att.id.startsWith("temp-") && (
+                                      <ChatVideoAttachment attachment={att} />
+                                    )}
                                     <div
                                       className={`flex items-center justify-between gap-3 p-2 rounded-lg text-xs ${
                                         isOwn
@@ -1232,6 +1254,8 @@ export function ChatWindow({
                                       <div className="flex items-center gap-2 min-w-0">
                                         {att.mime_type.startsWith("image/") ? (
                                           <ImageIcon className="h-4 w-4 shrink-0" />
+                                        ) : att.mime_type.startsWith("video/") ? (
+                                          <VideoIcon className="h-4 w-4 shrink-0" />
                                         ) : (
                                           <FileText className="h-4 w-4 shrink-0" />
                                         )}
@@ -1673,7 +1697,11 @@ export function ChatWindow({
               key={idx}
               className="flex items-center gap-2 bg-muted px-2.5 py-1 rounded-md text-xs font-medium border border-border"
             >
-              <File className="h-3.5 w-3.5 text-primary" />
+              {file.type.startsWith("video/") ? (
+                <VideoIcon className="h-3.5 w-3.5 text-primary" />
+              ) : (
+                <File className="h-3.5 w-3.5 text-primary" />
+              )}
               <span className="max-w-37.5 truncate">{file.name}</span>
               <span className="text-[10px] text-muted-foreground">
                 ({formatFileSize(file.size)})
@@ -1707,7 +1735,7 @@ export function ChatWindow({
           onClick={() => fileInputRef.current?.click()}
           disabled={sending || !!editingMessage}
           className="h-9 w-9 text-muted-foreground hover:text-foreground shrink-0"
-          title="Attach files"
+          title="Attach files or videos (max 15 MB each, 18 MB total)"
         >
           <Paperclip className="h-4 w-4" />
         </Button>

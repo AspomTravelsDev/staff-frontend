@@ -975,7 +975,12 @@ export function PerformanceAppraisalPdfDocument({
         <Text style={styles.sectionHeading} minPresenceAhead={80}>
           {isStructured
             ? `Detailed Indicator Ratings (${data.criteria.length} Criteria)`
-            : `Assigned KPI Ratings (${data.criteria.length} KPIs)`}
+            : (() => {
+                const naCount = data.criteria.filter((c) =>
+                  Boolean(selfAssessment?.answers.find((a) => a.criterion_id === c.id)?.is_not_applicable),
+                ).length;
+                return `Assigned KPI Ratings (${data.criteria.length} KPIs${naCount > 0 ? ` · ${naCount} N/A` : ""})`;
+              })()}
         </Text>
         <View style={styles.legendBar} wrap={false}>
           {SCALE_LEGEND.map((item) => (
@@ -1110,17 +1115,19 @@ export function PerformanceAppraisalPdfDocument({
                     ) : null}
                     {answer?.comment ? (
                       <Text style={{ fontSize: 9, color: "#0f172a", marginTop: 2 }}>
-                        Staff Comment: {answer.comment}
+                        {answer.is_not_applicable ? "N/A Justification" : "Staff Comment"}: {answer.comment}
                       </Text>
                     ) : null}
                   </View>
                   <Text style={styles.colKpiTarget}>
                     {criterion.expectation}
                   </Text>
-                  <Text style={[styles.colKpiScore, { color: "#15803d" }]}>
-                    {answer?.rating !== null && answer?.rating !== undefined
-                      ? `${answer.rating} / 5`
-                      : "—"}
+                  <Text style={[styles.colKpiScore, { color: answer?.is_not_applicable ? "#64748b" : "#15803d" }]}>
+                    {answer?.is_not_applicable
+                      ? "N/A"
+                      : answer?.rating !== null && answer?.rating !== undefined
+                        ? `${answer.rating} / 5`
+                        : "—"}
                   </Text>
                 </View>
               );

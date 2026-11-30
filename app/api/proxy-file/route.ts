@@ -20,21 +20,39 @@ export async function GET(request: NextRequest) {
         targetUrl = targetUrl.replace("http://localhost:8000", "http://127.0.0.1:8000");
     }
 
+    const inline = request.nextUrl.searchParams.get("inline") === "true";
+    if (inline) {
+        const parsedTarget = new URL(targetUrl);
+        if (!parsedTarget.searchParams.has("inline")) {
+            parsedTarget.searchParams.set("inline", "1");
+            targetUrl = parsedTarget.toString();
+        }
+    }
+
     const token = await getAuthToken();
+    const incomingRange = request.headers.get("range");
+    const fetchHeaders: Record<string, string> = {};
+    if (token) {
+        fetchHeaders.Authorization = `Bearer ${token}`;
+    }
+    if (incomingRange) {
+        fetchHeaders.Range = incomingRange;
+    }
 
     try {
         const response = await fetch(targetUrl, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            headers: fetchHeaders,
         });
 
-        if (!response.ok) {
+        if (!response.ok && response.status !== 206) {
             throw new Error(`Failed to fetch file: ${response.status} ${response.statusText}`);
         }
 
-        const inline = request.nextUrl.searchParams.get("inline") === "true";
         const contentType = response.headers.get("content-type");
         const contentDisposition = response.headers.get("content-disposition");
         const contentLength = response.headers.get("content-length");
+        const contentRange = response.headers.get("content-range");
+        const acceptRanges = response.headers.get("accept-ranges");
 
         const headers: Record<string, string> = {
             "Content-Type": contentType || "application/octet-stream",
@@ -44,6 +62,12 @@ export async function GET(request: NextRequest) {
         if (contentLength) {
             headers["Content-Length"] = contentLength;
         }
+        if (contentRange) {
+            headers["Content-Range"] = contentRange;
+        }
+        if (acceptRanges) {
+            headers["Accept-Ranges"] = acceptRanges;
+        }
 
         if (inline) {
             headers["Content-Disposition"] = "inline";
@@ -51,7 +75,10 @@ export async function GET(request: NextRequest) {
             headers["Content-Disposition"] = contentDisposition;
         }
 
-        return new NextResponse(response.body, { headers });
+        return new NextResponse(response.body, {
+            status: response.status,
+            headers,
+        });
     } catch (error) {
         console.error("Proxy error fetching file:", error);
         return new NextResponse("Error fetching file proxy", { status: 500 });
