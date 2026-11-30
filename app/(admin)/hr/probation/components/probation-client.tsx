@@ -197,7 +197,7 @@ export function ProbationClient({ initialData, activeEmployees }: ProbationClien
     try {
       const result = await syncProbationRecords();
       toast.success(
-        `Synced staff milestones (${result.confirmed} confirmed, ${result.seeded} seeded).`,
+        `Synced staff milestones (${result.confirmed} confirmed, ${result.auto_passed ?? 0} past milestones passed, ${result.seeded} seeded).`,
       );
       await fetchDashboard();
     } catch (error) {
@@ -263,6 +263,7 @@ export function ProbationClient({ initialData, activeEmployees }: ProbationClien
             size="sm"
             onClick={handleSync}
             disabled={syncing}
+            title="Create missing milestones from join dates, confirm staff at 1+ year, and mark elapsed past milestones as passed"
           >
             {syncing ? (
               <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />

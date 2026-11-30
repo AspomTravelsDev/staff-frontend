@@ -312,12 +312,12 @@ export async function confirmEmployee(
 }
 
 export async function syncProbationRecords(): Promise<
-  ActionResult<{ confirmed: number; seeded: number; skipped: number }>
+  ActionResult<{ confirmed: number; seeded: number; auto_passed?: number; skipped: number }>
 > {
   return runAction(async () => {
     const result = await api.post<{
       code: string;
-      data: { confirmed: number; seeded: number; skipped: number };
+      data: { confirmed: number; seeded: number; auto_passed?: number; skipped: number };
     }>("/api/hr/probation/sync");
     if (!result.success) {
       throw new ExpectedActionError(result.error.error, result.error.code);
