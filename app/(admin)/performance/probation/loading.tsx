@@ -1,5 +1,5 @@
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export default function Loading() {
-  return <PageSkeleton showCards={true} cardCount={3} filterCount={1} />;
+  return <PageSkeleton showCards={true} cardCount={4} filterCount={2} />;
 }
