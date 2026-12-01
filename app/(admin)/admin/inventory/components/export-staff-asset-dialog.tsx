@@ -17,13 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { EmployeeCombobox } from "@/components/inventory/employee-combobox";
 import { FileText, Loader2, UserCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -119,36 +113,13 @@ export function ExportStaffAssetDialog({
             <label className="text-xs font-semibold text-muted-foreground">
               Select Staff Member
             </label>
-            <Select
+            <EmployeeCombobox
+              employees={employees}
               value={selectedEmployeeId}
-              onValueChange={setSelectedEmployeeId}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Search or select staff..." />
-              </SelectTrigger>
-              <SelectContent className="max-h-60">
-                {employees.map((emp) => {
-                  const empAssignedCount = items.filter(
-                    (i) => i.status === "Assigned" && i.assignedTo === emp.id
-                  ).length;
-
-                  return (
-                    <SelectItem key={emp.id} value={emp.id}>
-                      <div className="flex items-center justify-between w-full gap-2">
-                        <span>
-                          {emp.firstName} {emp.lastName} ({emp.department})
-                        </span>
-                        {empAssignedCount > 0 && (
-                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                            {empAssignedCount} asset{empAssignedCount > 1 ? "s" : ""}
-                          </Badge>
-                        )}
-                      </div>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
+              onChange={setSelectedEmployeeId}
+              placeholder="Search or select staff..."
+              includeInactive
+            />
           </div>
 
           {selectedEmployee && (

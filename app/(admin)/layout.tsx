@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { SiteHeader } from "@/components/site-header";
@@ -13,15 +14,17 @@ import { CheatsheetFloatingWidget } from "@/components/cheatsheet-floating-widge
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
 import { BreakLockOverlay } from "@/components/attendance/break-lock-overlay";
 
+async function NotificationsBootstrap() {
+  const initialNotifications = await getNotifications();
+  return <NotificationsUpdater notifications={initialNotifications} />;
+}
+
 export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [user, initialNotifications] = await Promise.all([
-    getCurrentUser(),
-    getNotifications(),
-  ]);
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/auth/logout");
@@ -30,7 +33,9 @@ export default async function AdminLayout({
   return (
     <QueryProvider>
       <UserProvider user={user}>
-        <NotificationsUpdater notifications={initialNotifications} />
+        <Suspense fallback={null}>
+          <NotificationsBootstrap />
+        </Suspense>
         <GlobalChatNotifications />
         <BreakLockOverlay />
         <SidebarProvider className="h-svh min-h-0 overflow-hidden">

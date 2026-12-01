@@ -26,13 +26,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { EmployeeCombobox } from "@/components/inventory/employee-combobox";
 import { EMPTY_GADGET_CHECKLIST, GadgetChecklistFields } from "@/components/inventory/gadget-checklist-fields";
 
 const formSchema = z.object({
@@ -68,18 +62,24 @@ export function InitiateAssignmentDialog({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
-  const initialAdminChecklist = { ...EMPTY_GADGET_CHECKLIST, ...item?.defaultChecklist };
-
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { assigneeId: "", notes: "", adminChecklist: initialAdminChecklist },
+    defaultValues: {
+      assigneeId: "",
+      notes: "",
+      adminChecklist: { ...EMPTY_GADGET_CHECKLIST, ...item?.defaultChecklist },
+    },
   });
 
   useEffect(() => {
     if (open) {
-      form.reset({ assigneeId: "", notes: "", adminChecklist: initialAdminChecklist });
+      form.reset({
+        assigneeId: "",
+        notes: "",
+        adminChecklist: { ...EMPTY_GADGET_CHECKLIST, ...item?.defaultChecklist },
+      });
     }
-  }, [open, form]);
+  }, [open, item?.id, item?.defaultChecklist, form]);
 
   const handleSubmit = async (values: FormValues) => {
     if (!item) return;
@@ -104,7 +104,7 @@ export function InitiateAssignmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Assign to staff</DialogTitle>
           <DialogDescription>
@@ -125,21 +125,14 @@ export function InitiateAssignmentDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Staff member</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select staff" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {employees.map((employee) => (
-                        <SelectItem key={employee.id} value={employee.id}>
-                          {employee.firstName} {employee.lastName} (
-                          {employee.department})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <EmployeeCombobox
+                      employees={employees}
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder="Select staff"
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}

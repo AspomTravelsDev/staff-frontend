@@ -51,7 +51,7 @@ export default async function GlobalAttendancePage(props: {
       success: false,
       data: null,
     })),
-    getEmployees({ limit: 500, status: "Active" }).catch(() => ({
+    getEmployees({ limit: 1000 }).catch(() => ({
       items: [],
     })),
     getApprovedLeaveForExport(from, to, userId).catch(() => null),

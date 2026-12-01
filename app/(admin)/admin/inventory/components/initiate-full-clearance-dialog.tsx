@@ -12,13 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { EmployeeCombobox } from "@/components/inventory/employee-combobox";
 import { Employee } from "@/lib/api/employees";
 import { initiateFullClearance } from "@/lib/api/inventory";
 import { toast } from "sonner";
@@ -98,18 +92,13 @@ export function InitiateFullClearanceDialog({
         <form onSubmit={handleSubmit} className="space-y-4 py-2">
           <div className="space-y-2">
             <Label htmlFor="staff">Select Staff Member</Label>
-            <Select value={selectedStaffId} onValueChange={setSelectedStaffId}>
-              <SelectTrigger id="staff">
-                <SelectValue placeholder="Select employee to clear..." />
-              </SelectTrigger>
-              <SelectContent>
-                {employees.map((emp) => (
-                  <SelectItem key={emp.id} value={emp.id}>
-                    {emp.firstName} {emp.lastName} — ({emp.department || "General"})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <EmployeeCombobox
+              employees={employees}
+              value={selectedStaffId}
+              onChange={setSelectedStaffId}
+              placeholder="Select employee to clear..."
+              includeInactive
+            />
           </div>
 
           <div className="space-y-2">

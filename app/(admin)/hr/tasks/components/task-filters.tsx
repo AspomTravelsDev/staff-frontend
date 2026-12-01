@@ -27,10 +27,11 @@ interface TaskFiltersProps {
   records?: DailyTaskRecord[];
   attendance?: ClockInRecord[];
   approvedLeaves?: ExportLeave[];
+  approvedWorkFromHome?: { user_id: string; start_date: string; end_date: string }[];
   exportError?: string;
 }
 
-export function TaskFilters({ filters, records, attendance, approvedLeaves = [], exportError }: TaskFiltersProps) {
+export function TaskFilters({ filters, records, attendance, approvedLeaves = [], approvedWorkFromHome = [], exportError }: TaskFiltersProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -106,44 +107,11 @@ export function TaskFilters({ filters, records, attendance, approvedLeaves = [],
 
   const { data: employeesData, isLoading: isLoadingEmployees } = useEmployees({
     limit: 1000,
-    status: "Active",
   });
   const employees = employeesData?.items || [];
+  const allEmployeesById = new Map(employees.map((emp) => [emp.id, emp]));
 
-  // Identify all unique staff members
-  const employeeMap = new Map<string, ExportEmployee>();
-
-  // Add active employees
-  employees.forEach((emp) => {
-    employeeMap.set(emp.id, {
-      id: emp.id,
-      name: `${emp.firstName} ${emp.lastName}`.trim(),
-        joinDate: emp.joinDate,
-        contract_type: emp.contract_type,
-    });
-  });
-
-  // Add any employees from records who might not be active employees
-  records?.forEach((rec) => {
-    if (rec.user_id && !employeeMap.has(rec.user_id)) {
-      employeeMap.set(rec.user_id, {
-        id: rec.user_id,
-        name: rec.user?.name || `User ${rec.user_id}`,
-      });
-    }
-  });
-  const staffOptions = Array.from(employeeMap.values()).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-
-  let exportEmployees = Array.from(employeeMap.values());
-
-  // Filter by selected staff if filters.user_id is set
-  if (filters.user_id) {
-    exportEmployees = exportEmployees.filter((emp) => emp.id === filters.user_id);
-  }
-
-  // Determine start and end date for rows
+  // Determine start and end date for rows before selecting export employees
   let startStr = "";
   let endStr = "";
   if (filters.start_date) {
@@ -173,8 +141,56 @@ export function TaskFilters({ filters, records, attendance, approvedLeaves = [],
     }
   }
 
+  // Identify all unique staff members
+  const employeeMap = new Map<string, ExportEmployee>();
+
+  const toExportEmployee = (emp: (typeof employees)[number]): ExportEmployee => ({
+    id: emp.id,
+    name: `${emp.firstName} ${emp.lastName}`.trim(),
+    joinDate: emp.joinDate,
+    exitDate: emp.exitDate ?? emp.exit_date,
+    exit_type: emp.exit_type,
+    contract_type: emp.contract_type,
+    cds_day: emp.cds_day,
+  });
+
+  // Add active employees and any inactive employees whose exitDate falls inside [startStr, endStr]
+  employees.forEach((emp) => {
+    const exitIso = (emp.exitDate ?? emp.exit_date)?.slice(0, 10);
+    const exitedInRange = Boolean(exitIso && startStr && endStr && exitIso >= startStr && exitIso <= endStr);
+    if (emp.status === "Active" || exitedInRange) {
+      employeeMap.set(emp.id, toExportEmployee(emp));
+    }
+  });
+
+  // Add any employees from records who might not be active employees
+  records?.forEach((rec) => {
+    if (rec.user_id && !employeeMap.has(rec.user_id)) {
+      const fullEmp = allEmployeesById.get(rec.user_id);
+      employeeMap.set(
+        rec.user_id,
+        fullEmp
+          ? toExportEmployee(fullEmp)
+          : {
+              id: rec.user_id,
+              name: rec.user?.name || `User ${rec.user_id}`,
+            },
+      );
+    }
+  });
+  const staffOptions = Array.from(employeeMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+
+  let exportEmployees = Array.from(employeeMap.values());
+
+  // Filter by selected staff if filters.user_id is set
+  if (filters.user_id) {
+    exportEmployees = exportEmployees.filter((emp) => emp.id === filters.user_id);
+  }
+
   const { rows: pivotedRows, columns: pivotedExportColumns, dailyRowCount } = buildTaskDailySheet({
-    employees: exportEmployees, records, attendance, leaves: approvedLeaves, startDate: startStr, endDate: endStr,
+    employees: exportEmployees, records, attendance, leaves: approvedLeaves, workFromHome: approvedWorkFromHome, startDate: startStr, endDate: endStr,
   });
 
   return (

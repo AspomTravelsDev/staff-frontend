@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { getEmployeeEquipment, getInventory, issueEquipment, returnSelectedEquipment, initiateFullClearance, type InventoryItem, type GadgetChecklist } from "@/lib/api/inventory";
@@ -23,6 +23,8 @@ export function StaffEquipment({ employees, canIssue }: { employees: Employee[];
   const [employeeSearch, setEmployeeSearch] = useState("");
   const [equipment, setEquipment] = useState<InventoryItem[]>([]);
   const [available, setAvailable] = useState<InventoryItem[]>([]);
+  const [availableLoadedAtRevision, setAvailableLoadedAtRevision] = useState<number | null>(null);
+  const [loadingAvailable, setLoadingAvailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -34,6 +36,7 @@ export function StaffEquipment({ employees, canIssue }: { employees: Employee[];
   const [busy, setBusy] = useState(false);
   const employee = employees.find((item) => item.id === employeeId);
   const name = employee ? `${employee.firstName} ${employee.lastName}` : "";
+
   useEffect(() => {
     if (!employeeId) return;
     let cancelled = false;
@@ -41,24 +44,42 @@ export function StaffEquipment({ employees, canIssue }: { employees: Employee[];
       setLoading(true); setError("");
       try {
         const current = await getEmployeeEquipment(employeeId);
-        const stock: InventoryItem[] = [];
-        if (canIssue) {
-          let page = 1;
-          let pages = 1;
-          do {
-            const result = await getInventory({ status: "Storage", limit: 100, page });
-            stock.push(...result.items.filter((item) => !item.openAssignment));
-            pages = result.pagination.total_pages;
-            page++;
-          } while (page <= pages && !cancelled);
-        }
-        if (!cancelled) { setEquipment(current); setAvailable(stock); }
+        if (!cancelled) setEquipment(current);
       } catch (error) { if (!cancelled) setError(error instanceof Error ? error.message : "Could not load equipment. Try again."); }
       finally { if (!cancelled) setLoading(false); }
     }
     load();
     return () => { cancelled = true; };
-  }, [employeeId, revision, canIssue]);
+  }, [employeeId, revision]);
+
+  useEffect(() => {
+    if (dialog !== "issue" || !canIssue || availableLoadedAtRevision === revision) return;
+    let cancelled = false;
+    async function loadAvailable() {
+      setLoadingAvailable(true);
+      try {
+        const stock: InventoryItem[] = [];
+        let page = 1;
+        let pages = 1;
+        do {
+          const result = await getInventory({ status: "Storage", limit: 100, page });
+          stock.push(...result.items.filter((item) => !item.openAssignment));
+          pages = result.pagination.total_pages;
+          page++;
+        } while (page <= pages && !cancelled);
+        if (!cancelled) {
+          setAvailable(stock);
+          setAvailableLoadedAtRevision(revision);
+        }
+      } catch (error) {
+        if (!cancelled) toast.error(error instanceof Error ? error.message : "Could not load available storage equipment.");
+      } finally {
+        if (!cancelled) setLoadingAvailable(false);
+      }
+    }
+    loadAvailable();
+    return () => { cancelled = true; };
+  }, [dialog, canIssue, revision, availableLoadedAtRevision]);
 
   const records = equipmentIssueRecords(equipment, { id: employeeId, name, phone: employee?.phone, mobile_phone: employee?.mobile_phone, department: employee?.department, role: employee?.role });
   function openDialog(value: "issue" | "return" | "full") {
@@ -70,8 +91,27 @@ export function StaffEquipment({ employees, canIssue }: { employees: Employee[];
     setSelected((current) => checked ? Array.from(new Set([...current, ...ids])) : current.filter((id) => !ids.includes(id)));
     setChecklists((current) => Object.fromEntries(candidates.map((candidate) => [candidate.id, current[candidate.id] || { ...empty, ...candidate.defaultChecklist }])));
   }
+  function fillBlanksWithNa(itemId: string) {
+    setChecklists((current) => {
+      const existing = current[itemId] ?? { ...empty };
+      const next = { ...existing };
+      for (const key of Object.keys(labels) as (keyof GadgetChecklist)[]) {
+        if (!next[key]?.trim()) next[key] = "N/A";
+      }
+      return { ...current, [itemId]: next };
+    });
+  }
   async function submit() {
     if (!employeeId || (!selected.length && dialog !== "full")) return;
+    if (dialog === "issue") {
+      const checklistKeys = Object.keys(labels) as (keyof GadgetChecklist)[];
+      const missingId = selected.find((id) => checklistKeys.some((key) => !checklists[id]?.[key]?.trim()));
+      if (missingId) {
+        const missingItem = available.find((item) => item.id === missingId);
+        toast.error(`Complete the assignment checklist for ${missingItem?.name || "selected device"}. Enter N/A when a field does not apply.`);
+        return;
+      }
+    }
     setBusy(true);
     try {
       if (dialog === "issue") await issueEquipment({ assigneeId: employeeId, notes, items: selected.map((id) => ({ id, adminChecklist: checklists[id] || empty })) });
@@ -82,10 +122,10 @@ export function StaffEquipment({ employees, canIssue }: { employees: Employee[];
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save. Refresh and try again."); }
     finally { setBusy(false); }
   }
-  const filteredEmployees = employees
+  const filteredEmployees = useMemo(() => employees
     .filter((employee) => `${employee.firstName} ${employee.lastName} ${employee.staff_id} ${employee.department}`.toLowerCase().includes(employeeSearch.trim().toLowerCase()))
     .sort((a, b) => Number(b.status === "Active") - Number(a.status === "Active")
-      || `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`));
+      || `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`)), [employees, employeeSearch]);
   const candidates = dialog === "issue" ? available : equipment.filter((item) => !item.openAssignment);
   return <div className="space-y-5">
     <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-lg font-semibold">Staff equipment</h2><p className="text-sm text-muted-foreground">View an employee’s equipment, issue a set, or request selected returns.</p></div><Button variant="outline" onClick={() => downloadAssetFormPdf(undefined, [], "Blank_Asset_Form.pdf", { blank: true })}>Download blank form</Button></div>
@@ -105,7 +145,7 @@ export function StaffEquipment({ employees, canIssue }: { employees: Employee[];
       <p className="text-xs text-muted-foreground">This is the current custody list. Historical issue acknowledgements remain in each asset’s history. Repairs and upgrades return only the selected items; other equipment stays assigned.</p>
     </>}
     <Dialog open={!!dialog} onOpenChange={(open) => !open && !busy && setDialog(null)}><DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>{dialog === "issue" ? "Issue equipment" : dialog === "full" ? "Full equipment clearance" : "Return selected equipment"} · {name}</DialogTitle><DialogDescription>{dialog === "issue" ? "Select equipment and review its checklist. Linked accessories are suggested together; you can remove any item." : dialog === "full" ? "All equipment currently held by this employee will require handover and clearance. Existing open workflows must be resolved first." : "Select the equipment being returned. Linked accessories are suggested, but can be removed. Other equipment remains assigned. For repair, custody changes only after clearance; then record the repair provider in inventory."}</DialogDescription></DialogHeader>
-      {dialog !== "full" ? <><Input aria-label="Search equipment" placeholder="Search model, serial, or asset type" value={query} onChange={(event) => setQuery(event.target.value)} /><div className="space-y-3">{candidates.filter((item) => `${item.name} ${item.serialNumber} ${assetType(item)}`.toLowerCase().includes(query.toLowerCase())).map((item) => <div key={item.id} className="space-y-3 border-b pb-3"><label className="flex items-start gap-3"><Checkbox checked={selected.includes(item.id)} onCheckedChange={(checked) => toggle(item, checked === true)} /><span><span className="block text-sm font-medium">{assetType(item)} · {item.name}</span><span className="text-xs text-muted-foreground">{item.serialNumber || item.assetTag} · {item.conditionRating}</span></span></label>{dialog === "issue" && selected.includes(item.id) && <details><summary className="cursor-pointer text-sm">Review assignment checklist</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{(Object.keys(labels) as (keyof GadgetChecklist)[]).map((key) => <label key={key} className="space-y-1 text-xs">{labels[key]}<Input value={checklists[item.id]?.[key] || ""} onChange={(event) => setChecklists((current) => ({ ...current, [item.id]: { ...current[item.id], [key]: event.target.value } }))} /></label>)}</div></details>}</div>)}{!candidates.length && <p className="text-sm text-muted-foreground">No eligible equipment. Items with an open workflow cannot be selected.</p>}</div></> : <ul className="list-inside list-disc text-sm">{equipment.map((item) => <li key={item.id}>{assetType(item)} · {item.name}</li>)}</ul>}
+      {dialog !== "full" ? <><Input aria-label="Search equipment" placeholder="Search model, serial, or asset type" value={query} onChange={(event) => setQuery(event.target.value)} />{dialog === "issue" && loadingAvailable ? <p role="status" className="text-sm text-muted-foreground">Loading available equipment…</p> : <div className="space-y-3">{candidates.filter((item) => `${item.name} ${item.serialNumber} ${assetType(item)}`.toLowerCase().includes(query.toLowerCase())).map((item) => <div key={item.id} className="space-y-3 border-b pb-3"><label className="flex items-start gap-3"><Checkbox checked={selected.includes(item.id)} onCheckedChange={(checked) => toggle(item, checked === true)} /><span><span className="block text-sm font-medium">{assetType(item)} · {item.name}</span><span className="text-xs text-muted-foreground">{item.serialNumber || item.assetTag} · {item.conditionRating}</span></span></label>{dialog === "issue" && selected.includes(item.id) && <details open><summary className="cursor-pointer text-sm">Review assignment checklist</summary><div className="mt-2 flex justify-end"><Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => fillBlanksWithNa(item.id)}>Fill blanks with N/A</Button></div><div className="mt-2 grid gap-3 sm:grid-cols-2">{(Object.keys(labels) as (keyof GadgetChecklist)[]).map((key) => <label key={key} className="space-y-1 text-xs">{labels[key]}<Input value={checklists[item.id]?.[key] || ""} placeholder="Enter observation or N/A" onChange={(event) => setChecklists((current) => ({ ...current, [item.id]: { ...current[item.id], [key]: event.target.value } }))} /></label>)}</div></details>}</div>)}{!candidates.length && <p className="text-sm text-muted-foreground">No eligible equipment. Items with an open workflow cannot be selected.</p>}</div>}</> : <ul className="list-inside list-disc text-sm">{equipment.map((item) => <li key={item.id}>{assetType(item)} · {item.name}</li>)}</ul>}
       <label className="space-y-2 text-sm">{dialog === "issue" ? "Instructions (optional)" : "Reason / context (optional)"}<Textarea value={notes} onChange={(event) => setNotes(event.target.value)} /></label><div className="flex justify-end gap-2"><Button variant="outline" disabled={busy} onClick={() => setDialog(null)}>Cancel</Button><Button disabled={busy || (dialog !== "full" && !selected.length)} onClick={submit}>{busy ? "Saving…" : dialog === "issue" ? `Send ${selected.length} items for acknowledgement` : "Request handover"}</Button></div>
     </DialogContent></Dialog>
   </div>;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { InventoryAssignment } from "@/lib/api/inventory";
 import { buildInventoryTasks } from "@/lib/inventory-tasks";
 import { AssignmentQueueTable } from "./assignment-queue-table";
@@ -20,7 +20,10 @@ export function InventoryTasks({ records, isOfficer, isCompliance }: {
   const [view, setView] = useState<"mine" | "waiting">("mine");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Task | null>(null);
-  const tasks = buildInventoryTasks(records, { officer: isOfficer, compliance: isCompliance });
+  const tasks = useMemo(
+    () => buildInventoryTasks(records, { officer: isOfficer, compliance: isCompliance }),
+    [records, isOfficer, isCompliance]
+  );
   const visible = tasks.filter((task) => (view === "mine" ? task.actionable : !task.actionable) &&
     [task.record.inventoryItem?.name, task.record.inventoryItem?.serialNumber, task.record.assignee?.name, task.action, task.ownerLabel]
       .some((value) => value?.toLowerCase().includes(search.trim().toLowerCase())));

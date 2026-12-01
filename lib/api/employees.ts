@@ -37,6 +37,7 @@ export interface Employee {
     exit_reason?: string | null;
     dob: string | null;
     contract_type: string | null;
+    cds_day?: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | null;
     contract_start_date?: string | null;
     contract_end_date?: string | null;
     contract_history?: { id: string; contract_type: string; start_date: string; end_date: string | null; change_reason?: string | null; changed_by?: string | null }[];
@@ -112,6 +113,7 @@ function mapUserToEmployee(user: User): Employee {
         exit_reason: user.exit_reason || null,
         dob: user.dob,
         contract_type: user.contract_type,
+        cds_day: user.cds_day ?? null,
         contract_start_date: user.contract_start_date || null,
         contract_end_date: user.contract_end_date || null,
         contract_history: user.contract_history || [],

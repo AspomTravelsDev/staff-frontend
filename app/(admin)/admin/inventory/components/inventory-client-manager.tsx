@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { InventoryItem, InventoryAssignment } from "@/lib/api/inventory";
 import { Employee } from "@/lib/api/employees";
@@ -33,6 +33,7 @@ interface InventoryClientManagerProps {
   clearanceComplianceQueue?: InventoryAssignment[];
   initialTab?: string;
   serverFilters: {
+    search?: string;
     category: string;
     status: string;
     condition: string;
@@ -82,8 +83,14 @@ export function InventoryClientManager({
     isCompliance && !isOfficer ? "compliance" : "officer"
   );
 
-  const taskRecords = [...officerAssignments, ...complianceAssignments, ...clearanceOfficerQueue, ...clearanceComplianceQueue];
-  const totalPendingCount = buildInventoryTasks(taskRecords, { officer: isOfficer, compliance: isCompliance }).filter((task) => task.actionable).length;
+  const taskRecords = useMemo(
+    () => [...officerAssignments, ...complianceAssignments, ...clearanceOfficerQueue, ...clearanceComplianceQueue],
+    [officerAssignments, complianceAssignments, clearanceOfficerQueue, clearanceComplianceQueue]
+  );
+  const totalPendingCount = useMemo(
+    () => buildInventoryTasks(taskRecords, { officer: isOfficer, compliance: isCompliance }).filter((task) => task.actionable).length,
+    [taskRecords, isOfficer, isCompliance]
+  );
 
   const activeClearanceQueue = canSwitchClearance
     ? clearanceView === "compliance"
@@ -93,64 +100,65 @@ export function InventoryClientManager({
       ? clearanceComplianceQueue
       : clearanceOfficerQueue;
 
-  const totalClearanceCount = new Set(
-    [...clearanceOfficerQueue, ...clearanceComplianceQueue]
-      .filter((item) => item.status !== "cleared" && item.status !== "cancelled")
-      .map((item) => item.clearanceBatchId || `return:${item.id}`)
-  ).size;
+  const totalClearanceCount = useMemo(
+    () => new Set(
+      [...clearanceOfficerQueue, ...clearanceComplianceQueue]
+        .filter((item) => item.status !== "cleared" && item.status !== "cancelled")
+        .map((item) => item.clearanceBatchId || `return:${item.id}`)
+    ).size,
+    [clearanceOfficerQueue, clearanceComplianceQueue]
+  );
 
   const urlTab = searchParams.get("tab");
-  const requestedTab = urlTab || initialTab || "inventory";
-  const activeTab = requestedTab === "pending-approvals" ? "tasks" : requestedTab;
+  const normalizeTab = (tab: string) => (tab === "pending-approvals" ? "tasks" : tab);
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    normalizeTab(urlTab || initialTab || "equipment")
+  );
 
-  const [search, setSearch] = useState<string>("");
+  useEffect(() => {
+    if (urlTab) {
+      setActiveTab(normalizeTab(urlTab));
+    }
+  }, [urlTab]);
 
-  const handleTabChange = (val: string) => {
+  const handleTabChange = useCallback((val: string) => {
+    const next = normalizeTab(val);
+    setActiveTab(next);
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      params.set("tab", next);
+      window.history.replaceState(null, "", `${pathname}?${params.toString()}`);
+    }
+  }, [pathname]);
+
+  const handleServerFilterChange = useCallback((name: string, value: string) => {
     const params = new URLSearchParams(searchParams.toString());
-    params.set("tab", val);
-    router.push(`${pathname}?${params.toString()}`);
-  };
+    params.set("tab", "inventory");
 
-  const handleServerFilterChange = (name: string, value: string) => {
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("search");
-
-    if (value && value !== "all") {
-      params.set(name, value);
+    if (value && value !== "all" && value.trim() !== "") {
+      params.set(name, value.trim());
     } else {
       params.delete(name);
     }
     params.set("page", "1");
     router.push(`${pathname}?${params.toString()}`);
-  };
+  }, [pathname, router, searchParams]);
 
-  const handleClear = () => {
-    setSearch("");
-    router.push(pathname);
-  };
+  const handleSearchChange = useCallback((value: string) => {
+    if (value.trim() === (serverFilters.search || "").trim()) return;
+    handleServerFilterChange("search", value);
+  }, [handleServerFilterChange, serverFilters.search]);
 
-  const handleInventoryPageChange = (page: number) => {
+  const handleClear = useCallback(() => {
+    router.push(`${pathname}?tab=inventory`);
+  }, [pathname, router]);
+
+  const handleInventoryPageChange = useCallback((page: number) => {
     const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", "inventory");
     params.set("page", String(page));
     router.push(`${pathname}?${params.toString()}`);
-  };
-
-  const filteredItems = useMemo(() => {
-    if (!search?.trim()) return initialItems;
-
-    const searchTerm = search.toLowerCase().trim();
-    return initialItems.filter((item) => {
-      const matchesName = item.name.toLowerCase().includes(searchTerm);
-      const matchesSerial = item.serialNumber
-        .toLowerCase()
-        .includes(searchTerm);
-
-      const employee = employees.find((employee) => employee.id === item.assignedTo);
-      const staffName = employee ? `${employee.firstName} ${employee.lastName}` : "";
-      return matchesName || matchesSerial || staffName.toLowerCase().includes(searchTerm) ||
-        !!item.openAssignment?.assignee?.name?.toLowerCase().includes(searchTerm);
-    });
-  }, [initialItems, search, employees]);
+  }, [pathname, router, searchParams]);
 
   return (
     <>
@@ -160,7 +168,7 @@ export function InventoryClientManager({
             <Package className="h-4 w-4" />
             <span>Assets</span>
             <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-              {filteredItems.length}
+              {inventoryPagination.total}
             </Badge>
           </TabsTrigger>
 
@@ -196,8 +204,8 @@ export function InventoryClientManager({
 
         <TabsContent value="inventory" className="space-y-4">
           <InventoryFilters
-            search={search}
-            onSearchChange={setSearch}
+            search={serverFilters.search || ""}
+            onSearchChange={handleSearchChange}
             category={serverFilters.category}
             onCategoryChange={(val) => handleServerFilterChange("category", val)}
             status={serverFilters.status}
@@ -207,11 +215,16 @@ export function InventoryClientManager({
               handleServerFilterChange("condition_rating", val)
             }
             onClear={handleClear}
-            items={filteredItems}
+            items={initialItems}
             employees={employees}
             onExportStaffFormClick={() => handleTabChange("equipment")}
           />
-          <InventoryTable items={filteredItems} employees={employees} />
+          <InventoryTable
+            items={initialItems}
+            employees={employees}
+            isOfficer={isOfficer}
+            onNavigateTab={handleTabChange}
+          />
           {inventoryPagination.total_pages > 1 && (
             <div className="flex items-center justify-between gap-3 border-t pt-4">
               <p className="text-sm text-muted-foreground">

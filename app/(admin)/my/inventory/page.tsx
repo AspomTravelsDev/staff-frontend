@@ -22,18 +22,17 @@ export default async function MyInventoryPage() {
     redirect("/login");
   }
 
-  const [myItems, pendingAssignments, allAssignments, pendingConditionUpdates] =
+  const [myItems, allAssignments, pendingConditionUpdates] =
     await Promise.all([
       getMyInventory(),
-      getMyInventoryAssignments(true),
       getMyInventoryAssignments(false),
       getMyInventoryConditionUpdates(true),
     ]);
 
-  const pendingCustody = pendingAssignments.filter(
+  const pendingCustody = allAssignments.filter(
     (a) => a.status === "pending_staff"
   );
-  const pendingClearances = pendingAssignments.filter(
+  const pendingClearances = allAssignments.filter(
     (a) => a.status === "return_pending_staff"
   );
 

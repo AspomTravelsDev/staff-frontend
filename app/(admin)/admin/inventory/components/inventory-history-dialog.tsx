@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getInventoryHistory } from "@/lib/api/inventory";
+import { formatInventoryHistoryNote } from "@/lib/inventory-history";
 import type { InventoryItem, InventoryHistory } from "@/lib/api/inventory";
 import type { PaginatedResponse } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
@@ -154,10 +155,16 @@ export function InventoryHistoryDialog({
       };
     }
 
+    const formattedNotes = formatInventoryHistoryNote(entry.notes);
+
     if (entry.notes && entry.notes !== nextOlderEntry.notes && !entry.notes.includes("initialized") && !entry.notes.includes("details updated")) {
       return {
-        title: "Device Details Updated",
-        description: entry.notes,
+        title: entry.notes.startsWith("Company register updated")
+          ? "Company Register Updated"
+          : entry.notes.startsWith("Asset registered")
+            ? "Asset Registered"
+            : "Device Details Updated",
+        description: formattedNotes,
       };
     }
 
@@ -296,13 +303,13 @@ export function InventoryHistoryDialog({
 
                       {/* Custom Action Notes (if entered and different from generic title) */}
                       {entry.notes &&
-                        entry.notes !== eventSummary.title &&
-                        entry.notes !== eventSummary.description &&
+                        formatInventoryHistoryNote(entry.notes) !== eventSummary.title &&
+                        formatInventoryHistoryNote(entry.notes) !== eventSummary.description &&
                         !entry.notes.includes("initialized") &&
                         !entry.notes.includes("details updated") && (
-                          <div className="mt-3 text-xs italic text-slate-500 bg-slate-50 p-2.5 rounded border border-slate-100 relative pl-7">
+                          <div className="mt-3 text-xs italic text-slate-500 bg-slate-50 p-2.5 rounded border border-slate-100 relative pl-7 whitespace-pre-wrap">
                             <Quote className="absolute top-2 left-2 h-4 w-4 text-slate-300" />
-                            <span>{entry.notes}</span>
+                            <span>{formatInventoryHistoryNote(entry.notes)}</span>
                           </div>
                         )}
 

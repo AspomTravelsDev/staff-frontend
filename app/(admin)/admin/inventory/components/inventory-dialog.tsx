@@ -341,7 +341,8 @@ export function ManageInventoryDialog({
                     <FormLabel>Condition Rating</FormLabel>
                     <Select
                       onValueChange={field.onChange}
-                      defaultValue={field.value}
+                      value={field.value}
+                      disabled={isEditing && initialData?.status === "Assigned"}
                     >
                       <FormControl>
                         <SelectTrigger>
@@ -370,10 +371,16 @@ export function ManageInventoryDialog({
                   <FormLabel>Condition Details</FormLabel>
                   <FormControl>
                     <Input
+                      disabled={isEditing && initialData?.status === "Assigned"}
                       placeholder="e.g. Minor scuffs on lid, battery healthy"
                       {...field}
                     />
                   </FormControl>
+                  {isEditing && initialData?.status === "Assigned" && (
+                    <p className="text-xs text-muted-foreground">
+                      Use &quot;Update Condition&quot; from the asset menu to propose condition changes so staff can confirm.
+                    </p>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -435,7 +442,7 @@ export function ManageInventoryDialog({
                     name="technicianDetails.phone"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Contact Phase</FormLabel>
+                        <FormLabel>Contact Phone</FormLabel>
                         <FormControl>
                           <Input placeholder="0801234..." {...field} />
                         </FormControl>

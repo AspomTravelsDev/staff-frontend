@@ -2,6 +2,7 @@
 
 import { useFormContext } from "react-hook-form";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 
 export const EMPTY_GADGET_CHECKLIST = {
@@ -33,13 +34,27 @@ export function GadgetChecklistFields({
   title: string;
   description: string;
 }) {
-  const { control } = useFormContext<any>();
+  const { control, getValues, setValue } = useFormContext<any>();
+
+  const fillBlanksWithNa = () => {
+    for (const [key] of fields) {
+      const current = getValues(`${name}.${key}`);
+      if (!current || !String(current).trim()) {
+        setValue(`${name}.${key}`, "N/A", { shouldValidate: true, shouldDirty: true });
+      }
+    }
+  };
 
   return (
     <section className="space-y-4 rounded-md border bg-muted/20 p-4">
-      <div>
-        <h3 className="text-sm font-semibold">{title}</h3>
-        <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold">{title}</h3>
+          <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+        </div>
+        <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={fillBlanksWithNa}>
+          Fill blanks with N/A
+        </Button>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {fields.map(([key, label, placeholder]) => (

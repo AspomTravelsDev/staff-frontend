@@ -54,6 +54,7 @@ interface EditUserFormData extends EmployeeStatusEdit {
   gross_pay: string;
   date_joined: string;
   dob: string;
+  cds_day: string;
   is_active: boolean;
   exit_type: UserExitType;
   exit_date: string;
@@ -92,6 +93,7 @@ export function EditUserDialog({
       gross_pay: "",
       date_joined: "",
       dob: "",
+      cds_day: "",
       is_active: true,
       exit_type: "resignation",
       exit_date: "",
@@ -118,6 +120,7 @@ export function EditUserDialog({
         gross_pay: employee.gross_pay || "",
         date_joined: formatLagosDateForInput(employee.joinDate),
         dob: formatLagosDateForInput(employee.dob),
+        cds_day: employee.cds_day || "",
         is_active: employee.status === "Active",
         exit_type: (employee.exit_type as UserExitType) || "resignation",
         exit_date: employee.exit_date || employee.exitDate || "",
@@ -156,6 +159,9 @@ export function EditUserDialog({
       gross_pay: data.gross_pay ? parseFloat(data.gross_pay) : null,
       date_joined: data.date_joined || null,
       dob: data.dob || null,
+      ...(employee.contract_type === "nysc"
+        ? { cds_day: data.cds_day || null }
+        : {}),
       ...buildEmployeeStatusUpdate(employee, data),
     });
 
@@ -388,6 +394,33 @@ export function EditUserDialog({
               <Label htmlFor="dob">Date of Birth</Label>
               <Input id="dob" type="date" {...register("dob")} />
             </div>
+
+            {employee.contract_type === "nysc" && (
+              <div className="grid gap-2">
+                <Label htmlFor="cds_day">NYSC CDS Day</Label>
+                <Select
+                  value={watch("cds_day") || "none"}
+                  onValueChange={(value) =>
+                    setValue("cds_day", value === "none" ? "" : value)
+                  }
+                >
+                  <SelectTrigger id="cds_day">
+                    <SelectValue placeholder="Select CDS weekday" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Not set</SelectItem>
+                    <SelectItem value="monday">Monday</SelectItem>
+                    <SelectItem value="tuesday">Tuesday</SelectItem>
+                    <SelectItem value="wednesday">Wednesday</SelectItem>
+                    <SelectItem value="thursday">Thursday</SelectItem>
+                    <SelectItem value="friday">Friday</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Weekly CDS day is marked as CDS in Attendance and Todo exports and remains fully paid.
+                </p>
+              </div>
+            )}
 
             {/* Checkboxes */}
             <div className="flex items-center space-x-2">

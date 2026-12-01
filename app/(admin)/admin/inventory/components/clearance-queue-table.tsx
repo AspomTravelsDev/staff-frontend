@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   InventoryAssignment,
   InventoryAssignmentDecision,
   GadgetChecklist,
+  getClearanceComplianceQueue,
+  getClearanceOfficerQueue,
   inspectClearanceReturn,
   approveClearanceCompliance,
 } from "@/lib/api/inventory";
@@ -61,7 +63,35 @@ export function ClearanceQueueTable({
 }) {
   const router = useRouter();
   const [view, setView] = useState("active");
-  const allGroups = groupClearances(assignments);
+  const [closedLoaded, setClosedLoaded] = useState(false);
+  const [loadingClosed, setLoadingClosed] = useState(false);
+  const [allRecords, setAllRecords] = useState<InventoryAssignment[]>(assignments);
+
+  useEffect(() => {
+    if (!closedLoaded) {
+      setAllRecords(assignments);
+    }
+  }, [assignments, closedLoaded]);
+
+  const handleViewChange = async (nextView: string) => {
+    setView(nextView);
+    if ((nextView === "closed" || nextView === "all") && !closedLoaded && !loadingClosed) {
+      setLoadingClosed(true);
+      try {
+        const fetched = mode === "compliance"
+          ? await getClearanceComplianceQueue(true)
+          : await getClearanceOfficerQueue(true);
+        setAllRecords(fetched);
+        setClosedLoaded(true);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not load closed clearances");
+      } finally {
+        setLoadingClosed(false);
+      }
+    }
+  };
+
+  const allGroups = groupClearances(allRecords);
   const groups = allGroups.filter((group) => view === "all" || (view === "active" ? group.stage >= 0 && !group.complete : group.complete || group.stage < 0));
   const [selected, setSelected] = useState<InventoryAssignment | null>(initialAssignment ?? null);
   const [returnCondition, setReturnCondition] = useState<string>(initialAssignment?.returnConditionRating || initialAssignment?.inventoryItem?.conditionRating || "Good");
@@ -145,9 +175,10 @@ export function ClearanceQueueTable({
       {!reviewOnly && <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">{groups.length} clearance requests · Expand a request to review devices.</p>
-          <Select value={view} onValueChange={setView}><SelectTrigger className="w-44" aria-label="Filter clearance requests"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="active">In progress</SelectItem><SelectItem value="closed">Completed or cancelled</SelectItem><SelectItem value="all">All requests</SelectItem></SelectContent></Select>
+          <Select value={view} onValueChange={handleViewChange}><SelectTrigger className="w-44" aria-label="Filter clearance requests"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="active">In progress</SelectItem><SelectItem value="closed">Completed or cancelled</SelectItem><SelectItem value="all">All requests</SelectItem></SelectContent></Select>
         </div>
-        {!groups.length && <div className="rounded-lg border py-12 text-center text-sm text-muted-foreground">No clearances or device returns yet.</div>}
+        {loadingClosed && <p role="status" className="text-sm text-muted-foreground">Loading closed clearances…</p>}
+        {!loadingClosed && !groups.length && <div className="rounded-lg border py-12 text-center text-sm text-muted-foreground">No clearances or device returns yet.</div>}
         {groups.map((group) => {
           const first = group.devices[0];
           return <details key={group.id} className="rounded-lg border bg-card">

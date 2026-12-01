@@ -415,6 +415,14 @@ export const departmentNav: NavItem[] = [
       "inventoryAssignmentsOfficer,inventoryAssignmentsCompliance,inventoryClearanceOfficer,inventoryClearanceCompliance,inventoryConditionDisputesOfficer",
     badgeLabel: "Pending asset assignment approvals",
   },
+  {
+    title: "Consumables & Stock",
+    url: "/admin/consumables",
+    icon: ClipboardList,
+    allowedRoles: ["admin", "it", "super", "compliance", "office-operations"],
+    badgeKey: "consumablesLowStock",
+    badgeLabel: "Consumables at or below reorder level",
+  },
   // {
   //     title: "Visa Client List",
   //     url: "/visa/clients",

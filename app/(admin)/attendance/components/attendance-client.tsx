@@ -1,6 +1,6 @@
 "use client";
 
-import { approvedLeavePayStatus, type ExportEmployee } from "@/lib/export-confirmation";
+import { approvedLeavePayStatus, employmentBoundaryStatus, isNyscCdsDay, type ExportEmployee } from "@/lib/export-confirmation";
 import { useState, useEffect, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { ClockInRecord, ClockInSummary } from "@/lib/api/clock-in";
@@ -245,49 +245,7 @@ export function AttendanceClient({
     }
   });
 
-  // Identify all unique staff members
-  const employeeMap = new Map<string, ExportEmployee>();
-
-  // Add active employees
-  employees
-    .filter(
-      (emp) =>
-        tableDepartment === null ||
-        (emp.department?.trim() || "Unassigned") === tableDepartment,
-    )
-    .forEach((emp) => {
-      employeeMap.set(emp.id, {
-        id: emp.id,
-        name: `${emp.firstName} ${emp.lastName}`.trim(),
-        joinDate: emp.joinDate,
-        contract_type: emp.contract_type,
-      });
-    });
-
-  // Add any employees from history who might not be active employees
-  history.forEach((record) => {
-    if (record.user_id && !employeeMap.has(record.user_id)) {
-      employeeMap.set(record.user_id, {
-        id: record.user_id,
-        name:
-          `${record.user?.first_name || ""} ${record.user?.last_name || ""}`.trim() ||
-          `User ${record.user_id}`,
-      });
-    }
-  });
-
-  const staffOptions = Array.from(employeeMap.values()).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-
-  let exportEmployees = Array.from(employeeMap.values());
-
-  // Filter by selected staff if not "all"
-  if (selectedStaff && selectedStaff !== "all") {
-    exportEmployees = exportEmployees.filter((emp) => emp.id === selectedStaff);
-  }
-
-  // Determine start and end date for rows
+  // Determine start and end date for rows before selecting export employees
   let startStr = "";
   let endStr = "";
   if (dateRange?.from) {
@@ -313,6 +271,67 @@ export function AttendanceClient({
     }
   }
 
+  // Identify all unique staff members
+  const allEmployeesById = new Map(employees.map((emp) => [emp.id, emp]));
+  const employeeMap = new Map<string, ExportEmployee>();
+
+  const toExportEmployee = (emp: Employee): ExportEmployee => ({
+    id: emp.id,
+    name: `${emp.firstName} ${emp.lastName}`.trim(),
+    joinDate: emp.joinDate,
+    exitDate: emp.exitDate ?? emp.exit_date,
+    exit_type: emp.exit_type,
+    contract_type: emp.contract_type,
+    cds_day: emp.cds_day,
+  });
+
+  // Add active employees and any inactive employees whose exitDate falls inside [startStr, endStr]
+  employees
+    .filter(
+      (emp) =>
+        tableDepartment === null ||
+        (emp.department?.trim() || "Unassigned") === tableDepartment,
+    )
+    .forEach((emp) => {
+      const exitIso = (emp.exitDate ?? emp.exit_date)?.slice(0, 10);
+      const exitedInRange = Boolean(exitIso && startStr && endStr && exitIso >= startStr && exitIso <= endStr);
+      if (emp.status === "Active" || exitedInRange) {
+        employeeMap.set(emp.id, toExportEmployee(emp));
+      }
+    });
+
+  // Add any employees from history who might not be active employees
+  history.forEach((record) => {
+    if (record.user_id && !employeeMap.has(record.user_id)) {
+      const fullEmp = allEmployeesById.get(record.user_id);
+      if (
+        fullEmp &&
+        (tableDepartment === null ||
+          (fullEmp.department?.trim() || "Unassigned") === tableDepartment)
+      ) {
+        employeeMap.set(record.user_id, toExportEmployee(fullEmp));
+      } else if (!fullEmp) {
+        employeeMap.set(record.user_id, {
+          id: record.user_id,
+          name:
+            `${record.user?.first_name || ""} ${record.user?.last_name || ""}`.trim() ||
+            `User ${record.user_id}`,
+        });
+      }
+    }
+  });
+
+  const staffOptions = Array.from(employeeMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+
+  let exportEmployees = Array.from(employeeMap.values());
+
+  // Filter by selected staff if not "all"
+  if (selectedStaff && selectedStaff !== "all") {
+    exportEmployees = exportEmployees.filter((emp) => emp.id === selectedStaff);
+  }
+
   // Generate rows for each day in range
   const pivotedRows: Record<string, string>[] = [];
   const attendanceDayStatuses: AttendanceStatus[] = [];
@@ -325,6 +344,7 @@ export function AttendanceClient({
     const endDateObj = new Date(eYear, eMonth - 1, eDay);
 
     const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const todayLagos = formatLagosDateForInput(new Date());
 
     const curr = new Date(startDateObj);
     while (curr <= endDateObj) {
@@ -353,11 +373,14 @@ export function AttendanceClient({
         const leavePay = approvedLeavePayStatus(emp, approvedLeaves, dateKey);
         const onApprovedLeave = leavePay !== null;
         const onApprovedWfh = approvedWorkFromHome.some((request) => request.user_id === emp.id && request.start_date <= dateKey && dateKey <= request.end_date);
+        const isFuture = Boolean(todayLagos && dateKey > todayLagos);
+        const boundary = employmentBoundaryStatus(emp, dateKey);
+        const cds = isNyscCdsDay(emp, dateKey);
         const status = onApprovedLeave
           ? leavePay === "Paid leave" ? "Paid Leave" : "Unpaid Leave"
           : onApprovedWfh
             ? "Work From Home"
-            : record?.status ?? "Absent";
+            : record?.status ?? (isFuture ? "" : (boundary ?? (cds ? "CDS" : "Absent")));
         row[emp.id] = status;
         const totals = extraTotals.get(emp.id) ?? { halfDays: 0, lateClockOuts: 0 };
         if (record?.isHalfDay && !onApprovedLeave && !onApprovedWfh) totals.halfDays++;
@@ -366,11 +389,17 @@ export function AttendanceClient({
       });
 
       if (exportEmployees.length === 1) {
-        const employeeId = exportEmployees[0].id;
+        const singleEmp = exportEmployees[0];
+        const employeeId = singleEmp.id;
         const record = attendanceMap.get(`${dateKey}_${employeeId}`);
         const onApprovedLeave = approvedLeaves.some((leave) => leave.employeeId === employeeId && leave.startDate <= dateKey && dateKey < leave.endDate);
         const onApprovedWfh = approvedWorkFromHome.some((request) => request.user_id === employeeId && request.start_date <= dateKey && dateKey <= request.end_date);
-        attendanceDayStatuses.push(onApprovedLeave ? "leave" : onApprovedWfh ? "work-from-home" : record?.isHalfDay ? "half-day" : record?.status === "Early" ? "on-time" : record?.status === "Late" ? "late" : record?.status === "Late (Permitted)" ? "late-permitted" : "absent");
+        const isFuture = Boolean(todayLagos && dateKey > todayLagos);
+        const boundary = employmentBoundaryStatus(singleEmp, dateKey);
+        const cds = isNyscCdsDay(singleEmp, dateKey);
+        if (onApprovedLeave || onApprovedWfh || record || (!isFuture && !boundary && !cds)) {
+          attendanceDayStatuses.push(onApprovedLeave ? "leave" : onApprovedWfh ? "work-from-home" : record?.isHalfDay ? "half-day" : record?.status === "Early" ? "on-time" : record?.status === "Late" ? "late" : record?.status === "Late (Permitted)" ? "late-permitted" : "absent");
+        }
       }
 
       pivotedRows.push(row);
@@ -379,7 +408,7 @@ export function AttendanceClient({
   }
 
   const attendanceTotalStatuses = [
-    "Early", "Absent", "Late", "Late (Permitted)", "Paid Leave", "Unpaid Leave", "Work From Home",
+    "Early", "Absent", "Not Joined", "Resigned", "Contract Ended", "CDS", "Late", "Late (Permitted)", "Paid Leave", "Unpaid Leave", "Work From Home",
     "Leave", "Half Day", "Late Clock Out",
   ];
   if (pivotedRows.length > 0) {
@@ -420,7 +449,7 @@ export function AttendanceClient({
     },
     ...exportEmployees.map((emp) => ({
       header: emp.name,
-      key: (row: Record<string, string>) => row[emp.id] || "Absent",
+      key: (row: Record<string, string>) => row[emp.id] ?? "",
     })),
   ];
 

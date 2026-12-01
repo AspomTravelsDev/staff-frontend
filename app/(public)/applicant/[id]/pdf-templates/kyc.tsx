@@ -56,10 +56,10 @@ type StaffDetailsPdfProps = {
 const s = StyleSheet.create({
   page: {
     fontFamily: "Times-Roman",
-    fontSize: 10,
-    paddingTop: 28,
-    paddingBottom: 50,
-    paddingHorizontal: 36,
+    fontSize: 9.5,
+    paddingTop: 20,
+    paddingBottom: 22,
+    paddingHorizontal: 32,
     backgroundColor: "#fff",
   },
   // ── header ──
@@ -70,38 +70,38 @@ const s = StyleSheet.create({
     marginBottom: 4,
   },
   photoBox: {
-    width: 90,
-    height: 90,
+    width: 74,
+    height: 74,
     border: "1pt solid #000",
     alignItems: "center",
     justifyContent: "center",
-    padding: 4,
+    padding: 3,
   },
   photoBoxText: {
     fontFamily: "Times-Roman",
-    fontSize: 8,
+    fontSize: 7.5,
     textAlign: "center",
     color: "#333",
   },
   logo: {
-    width: 120,
-    height: 60,
+    width: 110,
+    height: 48,
     objectFit: "contain",
   },
   pageTitle: {
     fontFamily: "Times-Bold",
-    fontSize: 14,
+    fontSize: 13,
     textAlign: "center",
     letterSpacing: 2,
-    marginBottom: 6,
+    marginBottom: 5,
     borderBottom: "1.5pt solid #000",
-    paddingBottom: 4,
+    paddingBottom: 3,
   },
   // ── outer box ──
   outerBox: {
     border: "1pt solid #000",
-    marginBottom: 6,
-    padding: 8,
+    marginBottom: 5,
+    padding: 7,
   },
   // ── section divider ──
   sectionTitle: {
@@ -109,43 +109,43 @@ const s = StyleSheet.create({
     fontSize: 9,
     textAlign: "center",
     textDecoration: "underline",
-    marginBottom: 6,
-    marginTop: 4,
+    marginBottom: 4,
+    marginTop: 2,
   },
   // ── field rows ──
   fieldRow: {
     flexDirection: "row",
     alignItems: "flex-end",
-    marginBottom: 10,
+    marginBottom: 6,
   },
   label: {
     fontFamily: "Times-Bold",
-    fontSize: 9.5,
+    fontSize: 9,
     marginRight: 4,
     whiteSpace: "nowrap",
   },
   underline: {
     borderBottom: "0.75pt solid #000",
     flex: 1,
-    paddingBottom: 2,
+    paddingBottom: 1.5,
     fontFamily: "Times-Roman",
-    fontSize: 9.5,
-    minHeight: 15,
+    fontSize: 9,
+    minHeight: 13,
   },
   subUnderline: {
     borderBottom: "0.75pt solid #000",
     width: "100%",
-    paddingBottom: 2,
+    paddingBottom: 1.5,
     fontFamily: "Times-Roman",
-    fontSize: 9.5,
-    minHeight: 15,
+    fontSize: 9,
+    minHeight: 13,
   },
   subLabel: {
     fontFamily: "Times-Roman",
-    fontSize: 8,
+    fontSize: 7.5,
     color: "#444",
     textAlign: "center",
-    marginTop: 3,
+    marginTop: 2,
   },
   // ── name sub-fields ──
   nameBlock: {
@@ -160,7 +160,7 @@ const s = StyleSheet.create({
   halfRow: {
     flexDirection: "row",
     gap: 10,
-    marginBottom: 11,
+    marginBottom: 6,
   },
   halfField: {
     flex: 1,
@@ -169,8 +169,8 @@ const s = StyleSheet.create({
   addrSubRow: {
     flexDirection: "row",
     gap: 6,
-    marginTop: 4,
-    marginBottom: 12,
+    marginTop: 2,
+    marginBottom: 7,
   },
   addrSubField: {
     flex: 1,
@@ -208,7 +208,7 @@ const Field = ({
   subLabel?: string;
 }) => (
   <View style={[s.nameField, { flex }]}>
-    <View style={s.fieldRow}>
+    <View style={[s.fieldRow, { marginBottom: 0 }]}>
       {label ? <Text style={s.label}>{label}</Text> : null}
       <Text style={s.underline}>{value}</Text>
     </View>
@@ -226,7 +226,7 @@ const HalfField = ({
   subLabel?: string;
 }) => (
   <View style={s.halfField}>
-    <View style={s.fieldRow}>
+    <View style={[s.fieldRow, { marginBottom: 0 }]}>
       <Text style={s.label}>{label}</Text>
       <Text style={s.underline}>{value}</Text>
     </View>
@@ -327,7 +327,7 @@ export const StaffDetailsPdf = ({
           {passportPhotoUrl ? (
             <Image
               src={passportPhotoUrl}
-              style={{ width: 80, height: 80, objectFit: "cover" }}
+              style={{ width: 66, height: 66, objectFit: "cover" }}
             />
           ) : (
             <Text style={s.photoBoxText}>
@@ -346,7 +346,7 @@ export const StaffDetailsPdf = ({
       {/* ── Main section ────────────────────────────────── */}
       <View style={s.outerBox}>
         {/* Name row */}
-        <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", marginBottom: 7 }}>
           <Text style={[s.label, { paddingTop: 2 }]}>Name:</Text>
           <View style={s.nameBlock}>
             <View style={s.nameField}>
@@ -468,7 +468,7 @@ export const StaffDetailsPdf = ({
         </View>
 
         {/* Spacer */}
-        <View style={{ height: 6 }} />
+        <View style={{ height: 3 }} />
 
         {/* Next of Kin + Relationship */}
         <View style={s.halfRow}>
@@ -482,28 +482,20 @@ export const StaffDetailsPdf = ({
           <Text style={s.underline}>{nextOfKinAddress}</Text>
         </View>
 
-        {/* Extra blank address lines */}
-        <View style={[s.fieldRow, { marginTop: 2 }]}>
-          <Text style={[s.underline, { flex: 1 }]}>{""}</Text>
-        </View>
-        <View style={[s.fieldRow, { marginTop: 2, marginBottom: 8 }]}>
-          <Text style={[s.underline, { flex: 1 }]}>{""}</Text>
-        </View>
-
         {/* Signature + Date */}
-        <View style={s.halfRow}>
+        <View style={[s.halfRow, { marginBottom: 0 }]}>
           <View style={s.halfField}>
             {signatureUrl ? (
               <Image
                 src={signatureUrl}
                 style={{
-                  width: 130,
-                  height: 40,
+                  width: 120,
+                  height: 30,
                   borderBottom: "0.75pt solid #000",
                 }}
               />
             ) : (
-              <View style={s.fieldRow}>
+              <View style={[s.fieldRow, { marginBottom: 0 }]}>
                 <Text style={s.label}>Signature:</Text>
                 <Text style={s.underline}>{""}</Text>
               </View>
@@ -515,25 +507,25 @@ export const StaffDetailsPdf = ({
       </View>
 
       {/* ── For Official Use ─────────────────────────────── */}
-      <View style={s.outerBox}>
+      <View style={[s.outerBox, { marginBottom: 0 }]}>
         <Text style={s.sectionTitle}>FOR OFFICIAL USE</Text>
         <View style={s.halfRow}>
           <HalfField label="Review Person:" value={reviewPerson} />
           <HalfField label="Staff ID:" value={staffId} />
         </View>
-        <View style={s.halfRow}>
+        <View style={[s.halfRow, { marginBottom: 0 }]}>
           <View style={s.halfField}>
             {officialSignatureUrl ? (
               <Image
                 src={officialSignatureUrl}
                 style={{
-                  width: 130,
-                  height: 40,
+                  width: 120,
+                  height: 30,
                   borderBottom: "0.75pt solid #000",
                 }}
               />
             ) : (
-              <View style={s.fieldRow}>
+              <View style={[s.fieldRow, { marginBottom: 0 }]}>
                 <Text style={s.label}>Signature:</Text>
                 <Text style={s.underline}>{""}</Text>
               </View>

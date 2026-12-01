@@ -1,6 +1,12 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { runAction } from "./run-action";
+
+function revalidateInventoryRoutes() {
+    revalidatePath("/admin/inventory");
+    revalidatePath("/admin/company-inventory");
+}
 import { ExpectedActionError, type ActionResult } from "./action-result";
 
 import { PaginatedResponse } from "./types";
@@ -36,6 +42,12 @@ export interface InventoryItem {
     serialNumber: string;
     assetTag?: string;
     assetType?: "Laptop" | "Laptop charger" | "Phone" | "Phone charger" | "SIM card" | "Other";
+    assetKind?: string;
+    brand?: string;
+    model?: string;
+    location?: string;
+    photoUrl?: string;
+    photoFileId?: string;
     parentAssetId?: string;
     status: InventoryStatus;
     conditionRating: InventoryConditionRating;
@@ -199,6 +211,12 @@ export async function getInventory(
                     serialNumber: item.serial_number ?? "",
                 assetTag: item.asset_tag,
                 assetType: item.asset_type,
+                assetKind: item.asset_kind ?? undefined,
+                brand: item.brand ?? undefined,
+                model: item.model ?? undefined,
+                location: item.location ?? undefined,
+                photoUrl: item.photo_url ?? undefined,
+                photoFileId: item.photo_file_id ? String(item.photo_file_id) : undefined,
                 parentAssetId: item.parent_asset_id?.toString(),
                     status: item.status,
                     conditionRating: item.condition_rating,
@@ -287,6 +305,7 @@ export async function createInventoryItem(payload: InventoryItemPayload): Promis
                 throw new ExpectedActionError(response.error?.error || "Failed to create inventory item", response.error.code);
             }
 
+            revalidateInventoryRoutes();
             const item = response.data;
             return {
                 id: item.id.toString(),
@@ -295,6 +314,12 @@ export async function createInventoryItem(payload: InventoryItemPayload): Promis
                 serialNumber: item.serial_number ?? "",
                 assetTag: item.asset_tag,
                 assetType: item.asset_type,
+                assetKind: item.asset_kind ?? undefined,
+                brand: item.brand ?? undefined,
+                model: item.model ?? undefined,
+                location: item.location ?? undefined,
+                photoUrl: item.photo_url ?? undefined,
+                photoFileId: item.photo_file_id ? String(item.photo_file_id) : undefined,
                 parentAssetId: item.parent_asset_id?.toString(),
                 status: item.status,
                 conditionRating: item.condition_rating,
@@ -335,6 +360,7 @@ export async function updateInventoryItem(id: string, payload: Partial<Inventory
                 throw new ExpectedActionError(response.error?.error || "Failed to update inventory item", response.error.code);
             }
 
+            revalidateInventoryRoutes();
             const item = response.data;
             return {
                 id: item.id.toString(),
@@ -343,6 +369,12 @@ export async function updateInventoryItem(id: string, payload: Partial<Inventory
                 serialNumber: item.serial_number ?? "",
                 assetTag: item.asset_tag,
                 assetType: item.asset_type,
+                assetKind: item.asset_kind ?? undefined,
+                brand: item.brand ?? undefined,
+                model: item.model ?? undefined,
+                location: item.location ?? undefined,
+                photoUrl: item.photo_url ?? undefined,
+                photoFileId: item.photo_file_id ? String(item.photo_file_id) : undefined,
                 parentAssetId: item.parent_asset_id?.toString(),
                 status: item.status,
                 conditionRating: item.condition_rating,
@@ -369,6 +401,7 @@ export async function deleteInventoryItem(id: string): Promise<ActionResult<void
             if (!response.success) {
                 throw new ExpectedActionError(response.error?.error || "Failed to delete inventory item", response.error.code);
             }
+            revalidateInventoryRoutes();
         } catch (error) {
             console.error(`Error deleting inventory item ${id}`, error);
             throw error;
@@ -422,6 +455,7 @@ export async function logInventoryInspection(id: string, payload: { conditionRat
             if (!response.success) {
                 throw new ExpectedActionError(response.error?.error || "Failed to log inspection", response.error.code);
             }
+            revalidateInventoryRoutes();
         } catch (error) {
             console.error("Error logging inspection", error);
             throw error;
@@ -442,6 +476,12 @@ export async function getMyInventory(): Promise<ActionResult<InventoryItem[]>> {
                 serialNumber: item.serial_number ?? "",
                 assetTag: item.asset_tag,
                 assetType: item.asset_type,
+                assetKind: item.asset_kind ?? undefined,
+                brand: item.brand ?? undefined,
+                model: item.model ?? undefined,
+                location: item.location ?? undefined,
+                photoUrl: item.photo_url ?? undefined,
+                photoFileId: item.photo_file_id ? String(item.photo_file_id) : undefined,
                 parentAssetId: item.parent_asset_id?.toString(),
                 status: item.status,
                 conditionRating: item.condition_rating,
@@ -711,6 +751,7 @@ export async function initiateInventoryAssignment(
         if (!response.success) {
             throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to initiate assignment", response.error.code);
         }
+        revalidateInventoryRoutes();
         return mapAssignment(response.data.data);
     }, "initiateInventoryAssignment");
 }
@@ -755,6 +796,7 @@ export async function submitInventoryOfficerDecision(
         if (!response.success) {
             throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to submit officer decision", response.error.code);
         }
+        revalidateInventoryRoutes();
         return mapAssignment(response.data.data);
     }, "submitInventoryOfficerDecision");
 }
@@ -772,6 +814,7 @@ export async function submitInventoryComplianceDecision(
         if (!response.success) {
             throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to submit compliance decision", response.error.code);
         }
+        revalidateInventoryRoutes();
         return mapAssignment(response.data.data);
     }, "submitInventoryComplianceDecision");
 }
@@ -804,6 +847,7 @@ export async function initiateSingleReturn(
         if (!response.success) {
             throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to initiate device return", response.error.code);
         }
+        revalidateInventoryRoutes();
         return mapAssignment(response.data.data);
     }, "initiateSingleReturn");
 }
@@ -830,6 +874,7 @@ export async function initiateFullClearance(
                     },
                 };
             }
+            revalidateInventoryRoutes();
             return { success: true, data: (response.data.data || []).map(mapAssignment) };
         } catch (error) {
             console.error("Full clearance error:", error);
@@ -841,10 +886,10 @@ export async function initiateFullClearance(
     }, "initiateFullClearance");
 }
 
-export async function getClearanceOfficerQueue(): Promise<ActionResult<InventoryAssignment[]>> {
+export async function getClearanceOfficerQueue(includeClosed = false): Promise<ActionResult<InventoryAssignment[]>> {
     return runAction(async (): Promise<InventoryAssignment[]> => {
         try {
-            const response = await api.get<any>("/api/admin/inventory/clearance/officer-queue");
+            const response = await api.get<any>(`/api/admin/inventory/clearance/officer-queue${includeClosed ? "?include_closed=1" : ""}`);
             if (!response.success) throw new ExpectedActionError(response.error.error || "Failed to fetch clearance officer queue", response.error.code);
             return (response.data.data || []).map(mapAssignment);
         } catch (error) {
@@ -877,14 +922,15 @@ export async function inspectClearanceReturn(
         if (!response.success) {
             throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to submit clearance inspection", response.error.code);
         }
+        revalidateInventoryRoutes();
         return mapAssignment(response.data.data);
     }, "inspectClearanceReturn");
 }
 
-export async function getClearanceComplianceQueue(): Promise<ActionResult<InventoryAssignment[]>> {
+export async function getClearanceComplianceQueue(includeClosed = false): Promise<ActionResult<InventoryAssignment[]>> {
     return runAction(async (): Promise<InventoryAssignment[]> => {
         try {
-            const response = await api.get<any>("/api/admin/inventory/clearance/compliance-queue");
+            const response = await api.get<any>(`/api/admin/inventory/clearance/compliance-queue${includeClosed ? "?include_closed=1" : ""}`);
             if (!response.success) throw new ExpectedActionError(response.error.error || "Failed to fetch clearance compliance queue", response.error.code);
             return (response.data.data || []).map(mapAssignment);
         } catch (error) {
@@ -907,6 +953,7 @@ export async function approveClearanceCompliance(
         if (!response.success) {
             throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to approve clearance compliance", response.error.code);
         }
+        revalidateInventoryRoutes();
         return mapAssignment(response.data.data);
     }, "approveClearanceCompliance");
 }
@@ -965,6 +1012,7 @@ export async function issueEquipment(payload: { assigneeId: string; items: { id:
             items: payload.items.map((item) => ({ id: item.id, admin_checklist: item.adminChecklist })),
         });
         if (!response.success) throw new ExpectedActionError(response.error.error || "Could not issue equipment", response.error.code);
+        revalidateInventoryRoutes();
         return response.data.data.map(mapAssignment);
     }, "issueEquipment");
 }
@@ -984,6 +1032,7 @@ export async function returnSelectedEquipment(assigneeId: string, itemIds: strin
     return runAction(async () => {
         const response = await api.post<{ data: unknown[] }>("/api/admin/equipment/return", { assignee_id: assigneeId, item_ids: itemIds, notes });
         if (!response.success) throw new ExpectedActionError(response.error.error || "Could not request return", response.error.code);
+        revalidateInventoryRoutes();
         return response.data.data.map(mapAssignment);
     }, "returnSelectedEquipment");
 }
@@ -1027,6 +1076,7 @@ export async function createInventoryConditionUpdate(
                 response.error.code
             );
         }
+        revalidateInventoryRoutes();
         return mapConditionUpdate(response.data.data ?? response.data);
     }, "createInventoryConditionUpdate");
 }

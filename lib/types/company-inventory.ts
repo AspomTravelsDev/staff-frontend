@@ -11,6 +11,7 @@ export interface CompanyAsset {
   photo_file_id?: string | null;
   serial_number: string | null;
   status: 'Storage' | 'Assigned' | 'Repairs';
+  is_assignable?: boolean;
   register_state: RegisterState | null;
   condition_rating: string;
   condition_details: string | null;
@@ -21,10 +22,16 @@ export interface CompanyAsset {
   assigned_to: string | null;
   assigned_to_user?: { id: string; name: string } | null;
   open_assignment?: { status: string; assignee?: { name: string } } | null;
+  pending_condition_update?: {
+    status: string;
+    previous_condition_rating: string;
+    new_condition_rating: string;
+    notes?: string;
+  } | null;
   disposal_date: string | null;
   disposal_reason: string | null;
 }
-export type CompanyAssetInput = Pick<CompanyAsset, 'name' | 'asset_kind' | 'brand' | 'model' | 'photo_url' | 'serial_number' | 'condition_rating' | 'condition_details' | 'location' | 'allocation_department' | 'responsible_user_id' | 'disposal_date' | 'disposal_reason'> & { state: RegisterState; notes?: string };
+export type CompanyAssetInput = Pick<CompanyAsset, 'name' | 'asset_kind' | 'brand' | 'model' | 'photo_url' | 'serial_number' | 'condition_rating' | 'condition_details' | 'location' | 'allocation_department' | 'responsible_user_id' | 'disposal_date' | 'disposal_reason'> & { state: RegisterState; is_assignable?: boolean; notes?: string };
 export interface CompanyInventoryResult {
   items: CompanyAsset[];
   counts: Record<string, number>;

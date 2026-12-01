@@ -134,6 +134,8 @@ export const SiteHeader = () => {
           label = "Device condition update awaiting acknowledgement";
         } else if (key === "inventoryConditionDisputesOfficer") {
           label = "Device condition update flagged by staff";
+        } else if (key === "consumablesLowStock") {
+          label = "Consumables low or out of stock";
         } else if (key === "payrollQueue") {
           label = "Payroll runs awaiting review";
         }
@@ -152,6 +154,8 @@ export const SiteHeader = () => {
           targetUrl = "/my/inventory";
         } else if (key === "inventoryConditionDisputesOfficer") {
           targetUrl = "/admin/inventory";
+        } else if (key === "consumablesLowStock") {
+          targetUrl = "/admin/consumables?stock_status=needs_restock";
         }
         let displayCount = 0;
         let chatItems: { conversation_id: string; sender_name: string; count: number }[] | undefined = undefined;

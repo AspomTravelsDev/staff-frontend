@@ -194,6 +194,7 @@ export interface User {
     updated_at: string;
     dob: string | null;
     contract_type: "full_time" | "part_time" | "contract" | "nysc" | "intern" | null;
+    cds_day?: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | null;
     contract_start_date?: string | null;
     contract_end_date?: string | null;
     contract_history?: { id: string; contract_type: string; start_date: string; end_date: string | null; change_reason?: string | null; changed_by?: string | null }[];

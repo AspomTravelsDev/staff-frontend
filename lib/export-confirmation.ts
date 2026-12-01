@@ -2,7 +2,60 @@ export interface ExportEmployee {
   id: string;
   name: string;
   joinDate?: string | null;
+  exitDate?: string | null;
+  exit_date?: string | null;
+  exit_type?: string | null;
   contract_type?: string | null;
+  cds_day?: string | null;
+}
+
+const WEEKDAY_NAMES = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
+
+export function isNyscCdsDay(employee: ExportEmployee, date: string): boolean {
+  if (employee.contract_type?.trim().toLowerCase() !== "nysc") return false;
+  const cdsDay = employee.cds_day?.trim().toLowerCase();
+  if (!cdsDay || !["monday", "tuesday", "wednesday", "thursday", "friday"].includes(cdsDay)) {
+    return false;
+  }
+  const iso = normalizeIsoDate(date);
+  if (!iso) return false;
+  const parsed = new Date(`${iso}T00:00:00Z`);
+  return WEEKDAY_NAMES[parsed.getUTCDay()] === cdsDay;
+}
+
+function normalizeIsoDate(value?: string | null): string | null {
+  const iso = value?.slice(0, 10);
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const parsed = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso) return null;
+  return iso;
+}
+
+export function employmentBoundaryStatus(
+  employee: ExportEmployee,
+  date: string
+): "Not Joined" | "Resigned" | "Contract Ended" | null {
+  const joined = normalizeIsoDate(employee.joinDate);
+  if (joined && date < joined) return "Not Joined";
+
+  const exited = normalizeIsoDate(employee.exitDate ?? employee.exit_date);
+  if (exited && date > exited) {
+    const exitType = employee.exit_type?.trim().toLowerCase();
+    if (exitType === "contract_ended") {
+      return "Contract Ended";
+    }
+    return "Resigned";
+  }
+
+  return null;
 }
 
 /** Derived eligibility under the handbook rule, not a saved HR confirmation. */

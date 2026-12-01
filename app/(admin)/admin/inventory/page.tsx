@@ -20,6 +20,7 @@ import { InventoryClientManager } from "./components/inventory-client-manager";
 
 interface InventoryPageProps {
   searchParams: Promise<{
+    search?: string;
     category?: string;
     status?: string;
     condition_rating?: string;
@@ -42,21 +43,16 @@ export default async function InventoryPage({
   const isOfficer = userHasAnyRole(user, ["admin", "it", "super", "mp", "md"]);
   const isCompliance = userHasAnyRole(user, ["compliance", "super", "mp", "md", "office-operations"]);
 
-  // Conditionally fetch queue data based on active permissions (including sub-roles/secondary roles)
-  const officerQueuePromise = isOfficer
+  // Conditionally fetch queue data based on active permissions (including sub-roles/secondary roles).
+  // When a user has both officer and compliance roles, reuse the shared queue payload instead of fetching twice.
+  const assignmentQueuePromise = isOfficer
     ? getInventoryOfficerQueue(true)
-    : Promise.resolve([]);
+    : isCompliance
+      ? getInventoryComplianceQueue(true)
+      : Promise.resolve([]);
 
-  const complianceQueuePromise = isCompliance
-    ? getInventoryComplianceQueue(true)
-    : Promise.resolve([]);
-
-  const clearanceOfficerPromise = isOfficer
-    ? getClearanceOfficerQueue()
-    : Promise.resolve([]);
-
-  const clearanceCompliancePromise = isCompliance
-    ? getClearanceComplianceQueue()
+  const clearanceQueuePromise = (isOfficer || isCompliance)
+    ? (isOfficer ? getClearanceOfficerQueue() : getClearanceComplianceQueue())
     : Promise.resolve([]);
 
   // Fetch data in parallel (including employees & queues)
@@ -64,14 +60,13 @@ export default async function InventoryPage({
     inventoryData,
     stats,
     employees,
-    officerAssignments,
-    complianceAssignments,
-    clearanceOfficerQueue,
-    clearanceComplianceQueue,
+    sharedAssignments,
+    sharedClearances,
   ] = await Promise.all([
     getInventory({
       page: Number(params.page) > 0 ? Number(params.page) : 1,
       limit: 50,
+      search: params.search?.trim() || undefined,
       category: params.category,
       status: params.status as InventoryStatus,
       conditionRating: params.condition_rating as InventoryConditionRating,
@@ -81,11 +76,14 @@ export default async function InventoryPage({
       conditionRating: params.condition_rating as InventoryConditionRating,
     }),
     getAllEmployees(),
-    officerQueuePromise,
-    complianceQueuePromise,
-    clearanceOfficerPromise,
-    clearanceCompliancePromise,
+    assignmentQueuePromise,
+    clearanceQueuePromise,
   ]);
+
+  const officerAssignments = isOfficer ? sharedAssignments : [];
+  const complianceAssignments = isCompliance ? sharedAssignments : [];
+  const clearanceOfficerQueue = isOfficer ? sharedClearances : [];
+  const clearanceComplianceQueue = isCompliance ? sharedClearances : [];
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 pt-0">
@@ -113,6 +111,7 @@ export default async function InventoryPage({
         clearanceComplianceQueue={clearanceComplianceQueue}
         initialTab={params.tab || "equipment"}
         serverFilters={{
+          search: params.search || "",
           category: params.category || "all",
           status: params.status || "all",
           condition: params.condition_rating || "all",

@@ -17,7 +17,8 @@ export default async function CompanyInventoryPage({ searchParams }: { searchPar
     for (const key of ['search', 'state', 'asset_kind', 'location', 'allocation_department', 'condition_rating', 'page']) {
       if (typeof params[key] === 'string' && params[key]) filters[key] = params[key];
     }
+    const canManage = userHasAnyRole(user, ['admin', 'it', 'super', 'office-operations', 'mp', 'md']);
     const [data, employees] = await Promise.all([callAction(() => loadCompanyInventory(filters)), getAllEmployees()]);
-    return <CompanyInventory data={data} filters={filters} employees={employees.map(e => ({ id: String(e.id), name: `${e.firstName} ${e.lastName}`.trim() }))} />;
+    return <CompanyInventory data={data} filters={filters} employees={employees.map(e => ({ id: String(e.id), name: `${e.firstName} ${e.lastName}`.trim() }))} canManage={canManage} />;
   }, 'Unable to load company inventory');
 }
