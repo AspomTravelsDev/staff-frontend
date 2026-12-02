@@ -49,10 +49,10 @@ type PersonalDataFormProps = {
 const s = StyleSheet.create({
   page: {
     fontFamily: "Times-Roman",
-    fontSize: 10,
-    paddingTop: 24,
-    paddingBottom: 50,
-    paddingHorizontal: 36,
+    fontSize: 9.5,
+    paddingTop: 20,
+    paddingBottom: 22,
+    paddingHorizontal: 32,
     backgroundColor: "#fff",
   },
   headerRow: {
@@ -62,82 +62,83 @@ const s = StyleSheet.create({
     marginBottom: 4,
   },
   photoBox: {
-    width: 100,
-    height: 90,
+    width: 74,
+    height: 74,
     border: "1pt solid #000",
     alignItems: "center",
     justifyContent: "center",
-    padding: 4,
+    padding: 3,
   },
   photoBoxText: {
     fontFamily: "Times-Roman",
-    fontSize: 8,
+    fontSize: 7.5,
     textAlign: "center",
     color: "#333",
   },
-  logo: { width: 120, height: 60, objectFit: "contain" },
+  logo: { width: 110, height: 48, objectFit: "contain" },
   pageTitle: {
     fontFamily: "Times-Bold",
     fontSize: 12,
     textAlign: "center",
     letterSpacing: 1,
-    marginBottom: 6,
+    marginBottom: 5,
     borderBottom: "1.5pt solid #000",
-    paddingBottom: 4,
+    paddingBottom: 3,
   },
-  outerBox: { border: "1pt solid #000", marginBottom: 6 },
-  innerPad: { padding: 8 },
+  outerBox: { border: "1pt solid #000", marginBottom: 5 },
+  innerPad: { paddingHorizontal: 8, paddingTop: 5, paddingBottom: 6 },
   sectionTitle: {
     fontFamily: "Times-Roman",
     fontSize: 9,
     textAlign: "center",
-    marginBottom: 6,
-    marginTop: 2,
+    marginBottom: 4,
+    marginTop: 0,
     borderBottom: "0.5pt solid #000",
-    paddingBottom: 3,
+    paddingTop: 2,
+    paddingBottom: 2,
   },
   sectionTitleItalic: {
     fontFamily: "Times-Italic",
-    fontSize: 9,
+    fontSize: 8.5,
     textAlign: "center",
     textDecoration: "underline",
-    marginBottom: 4,
-    marginTop: 2,
+    marginBottom: 3,
+    marginTop: 0,
   },
-  fieldRow: { flexDirection: "row", alignItems: "flex-end", marginBottom: 11 },
-  label: { fontFamily: "Times-Bold", fontSize: 9.5, marginRight: 5, paddingBottom: 1 },
+  fieldRow: { flexDirection: "row", alignItems: "flex-end", marginBottom: 6 },
+  label: { fontFamily: "Times-Bold", fontSize: 9, marginRight: 4, paddingBottom: 1 },
   labelItalic: {
     fontFamily: "Times-Italic",
-    fontSize: 9,
-    marginRight: 5,
+    fontSize: 8.5,
+    marginRight: 4,
     color: "#333",
   },
   underline: {
     borderBottom: "0.75pt solid #000",
     flex: 1,
-    paddingBottom: 2,
+    paddingBottom: 1.5,
     fontFamily: "Times-Roman",
-    fontSize: 9.5,
-    minHeight: 15,
+    fontSize: 9,
+    minHeight: 13,
   },
   subUnderline: {
     borderBottom: "0.75pt solid #000",
     width: "100%",
-    paddingBottom: 2,
+    paddingBottom: 1.5,
     fontFamily: "Times-Roman",
-    fontSize: 9.5,
-    minHeight: 15,
+    fontSize: 9,
+    minHeight: 13,
   },
   subLabel: {
     fontFamily: "Times-Roman",
-    fontSize: 7.5,
+    fontSize: 7,
     color: "#444",
     textAlign: "center",
-    marginTop: 3,
+    marginTop: 2,
   },
-  halfRow: { flexDirection: "row", gap: 12, marginBottom: 11 },
+  halfRow: { flexDirection: "row", gap: 10, marginBottom: 6 },
   halfField: { flex: 1 },
-  addrSubRow: { flexDirection: "row", gap: 8, marginTop: 2, marginBottom: 12 },
+  addrSubRow: { flexDirection: "row", gap: 8, marginTop: 2, marginBottom: 7 },
   addrSubField: { flex: 1 },
   tableHeader: {
     flexDirection: "row",
@@ -147,38 +148,38 @@ const s = StyleSheet.create({
   },
   tableHeaderLeft: {
     fontFamily: "Times-Italic",
-    fontSize: 9,
+    fontSize: 8.5,
     flex: 3,
     color: "#333",
   },
   tableHeaderRight: {
     fontFamily: "Times-Italic",
-    fontSize: 9,
+    fontSize: 8.5,
     width: 60,
     textAlign: "right",
     color: "#333",
   },
-  tableRow: { flexDirection: "row", marginBottom: 14 },
+  tableRow: { flexDirection: "row", marginBottom: 8 },
   tableCell: {
     fontFamily: "Times-Roman",
-    fontSize: 9.5,
+    fontSize: 9,
     flex: 3,
     borderBottom: "0.5pt solid #aaa",
-    minHeight: 16,
+    minHeight: 14,
   },
   tableCellYear: {
     fontFamily: "Times-Roman",
-    fontSize: 9.5,
+    fontSize: 9,
     width: 60,
     textAlign: "right",
     borderBottom: "0.5pt solid #aaa",
-    minHeight: 16,
+    minHeight: 14,
   },
   educNotice: {
     fontFamily: "Times-Bold",
-    fontSize: 9,
+    fontSize: 8.5,
     marginBottom: 4,
-    lineHeight: 1.5,
+    lineHeight: 1.35,
   },
   blueBar: {
     position: "absolute",
@@ -216,8 +217,18 @@ const HalfField = ({ label, value = "", italic = false }: { label: string; value
   </View>
 );
 
-const FullField = ({ label, value = "", italic = false }: { label: string; value?: string; italic?: boolean }) => (
-  <View style={s.fieldRow}>
+const FullField = ({
+  label,
+  value = "",
+  italic = false,
+  marginBottom,
+}: {
+  label: string;
+  value?: string;
+  italic?: boolean;
+  marginBottom?: number;
+}) => (
+  <View style={marginBottom !== undefined ? [s.fieldRow, { marginBottom }] : s.fieldRow}>
     <Text style={italic ? s.labelItalic : s.label}>{label}</Text>
     <Text style={s.underline}>{value}</Text>
   </View>
@@ -321,7 +332,7 @@ export const PersonalDataFormPdf = ({
             {passportPhotoUrl ? (
               <Image
                 src={passportPhotoUrl}
-                style={{ width: 90, height: 80, objectFit: "cover" }}
+                style={{ width: 66, height: 66, objectFit: "cover" }}
               />
             ) : (
               <Text style={s.photoBoxText}>
@@ -336,13 +347,13 @@ export const PersonalDataFormPdf = ({
 
         {/* ── Main box ──────────────────────────────────── */}
         <View style={s.outerBox}>
-          <Text style={[s.sectionTitle, { paddingTop: 3 }]}>
+          <Text style={s.sectionTitle}>
             Personal Information
           </Text>
 
           <View style={s.innerPad}>
             {/* Name */}
-            <View style={{ marginBottom: 12 }}>
+            <View style={{ marginBottom: 7 }}>
               <View
                 style={{
                   flexDirection: "row",
@@ -372,7 +383,7 @@ export const PersonalDataFormPdf = ({
             </View>
 
             {/* Address */}
-            <FullField label="Address:" value={address} />
+            <FullField label="Address:" value={address} marginBottom={4} />
             <View style={s.addrSubRow}>
               <SubField value={city} subLabel="(City)" />
               <SubField value={lga} subLabel="(LGA)" />
@@ -396,7 +407,7 @@ export const PersonalDataFormPdf = ({
             <FullField label="Email Address:" value={emailAddress} />
 
             {/* Gender + Marital */}
-            <View style={s.halfRow}>
+            <View style={[s.halfRow, { marginBottom: 0 }]}>
               <HalfField label="Gender:" value={gender} />
               <HalfField label="Marital Status:" value={maritalStatus} />
             </View>
@@ -407,7 +418,7 @@ export const PersonalDataFormPdf = ({
             style={{
               borderTop: "0.75pt solid #000",
               paddingHorizontal: 8,
-              paddingTop: 6,
+              paddingTop: 5,
               paddingBottom: 4,
             }}
           >
@@ -435,7 +446,7 @@ export const PersonalDataFormPdf = ({
             style={{
               borderTop: "0.75pt solid #000",
               paddingHorizontal: 8,
-              paddingTop: 6,
+              paddingTop: 5,
               paddingBottom: 4,
             }}
           >
@@ -453,8 +464,8 @@ export const PersonalDataFormPdf = ({
         </View>
 
         {/* ── Other Information ──────────────────────────── */}
-        <View style={s.outerBox}>
-          <Text style={[s.sectionTitle, { paddingTop: 3 }]}>
+        <View style={[s.outerBox, { marginBottom: 0 }]}>
+          <Text style={s.sectionTitle}>
             Other Information
           </Text>
           <View style={s.innerPad}>
@@ -478,28 +489,26 @@ export const PersonalDataFormPdf = ({
               value={emergencyAddress}
             />
             {/* Extra blank line */}
-            <View style={[s.fieldRow, { marginTop: 2, marginBottom: 6 }]}>
+            <View style={[s.fieldRow, { marginTop: 1, marginBottom: 6 }]}>
               <Text style={[s.underline, { flex: 1 }]}>{""}</Text>
             </View>
 
             <FullField label="Bank Details:" value={bankDetails} />
 
-            <View style={{ height: 8 }} />
-
             {/* Signature + Date */}
-            <View style={s.halfRow}>
+            <View style={[s.halfRow, { marginBottom: 0 }]}>
               <View style={s.halfField}>
                 {signatureUrl ? (
                   <Image
                     src={signatureUrl}
                     style={{
-                      width: 130,
-                      height: 40,
+                      width: 120,
+                      height: 30,
                       borderBottom: "0.75pt solid #000",
                     }}
                   />
                 ) : (
-                  <View style={s.fieldRow}>
+                  <View style={[s.fieldRow, { marginBottom: 0 }]}>
                     <Text style={s.label}>Signature:</Text>
                     <Text style={s.underline}>{""}</Text>
                   </View>

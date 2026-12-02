@@ -9,6 +9,7 @@ import type {
     Message,
     PaginatedMessagesResponse,
     AttachmentDownloadResponse,
+    ChatSearchResponse,
 } from "@/types/chat";
 
 export async function fetchAuthToken(): Promise<ActionResult<string | null>> {
@@ -137,4 +138,35 @@ export async function getAttachmentDownloadUrl(attachmentId: string): Promise<Ac
         const downloadUrl = result.data.data.download_url;
         return `/api/proxy-file?url=${encodeURIComponent(downloadUrl)}`;
     }, "getAttachmentDownloadUrl");
+}
+
+export async function searchConversationMessages(
+    conversationId: string,
+    query: string,
+    limit = 50
+): Promise<ActionResult<ChatSearchResponse>> {
+    return runAction(async (): Promise<ChatSearchResponse> => {
+        const result = await api.get<ChatSearchResponse>(
+            `/api/conversations/${conversationId}/messages/search?q=${encodeURIComponent(query)}&limit=${limit}`
+        );
+        if (!result.success) {
+            throw new ExpectedActionError(result.error.error || "Failed to search messages", result.error.code);
+        }
+        return result.data;
+    }, "searchConversationMessages");
+}
+
+export async function getMessagesAround(
+    conversationId: string,
+    messageId: string
+): Promise<ActionResult<PaginatedMessagesResponse>> {
+    return runAction(async (): Promise<PaginatedMessagesResponse> => {
+        const result = await api.get<PaginatedMessagesResponse>(
+            `/api/conversations/${conversationId}/messages?around=${encodeURIComponent(messageId)}`
+        );
+        if (!result.success) {
+            throw new ExpectedActionError(result.error.error || "Failed to load message context", result.error.code);
+        }
+        return result.data;
+    }, "getMessagesAround");
 }

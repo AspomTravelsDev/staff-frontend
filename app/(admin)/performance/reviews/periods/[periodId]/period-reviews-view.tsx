@@ -263,6 +263,7 @@ export function PeriodReviewsView({
                     (review.is_assigned &&
                       (review.assessment_status === "submitted" || review.status === "completed")) ||
                     (review.status === "completed" && review.final_score !== null);
+                  const canOpenReadOnly = canViewCompleted || Boolean(review.can_view) || isSuperAdmin;
                   return (
                     <TableRow key={review.id}>
                       <TableCell>
@@ -318,14 +319,22 @@ export function PeriodReviewsView({
                                 {review.assessment_status === "draft" ? "Continue" : "Review"}
                               </Link>
                             </Button>
-                          ) : canViewCompleted ? (
+                          ) : canOpenReadOnly ? (
                             <Button size="sm" asChild>
                               <Link href={`/performance/reviews/${review.id}`}>View</Link>
                             </Button>
                           ) : (
-                            <Button size="sm" variant="outline" disabled>
-                              {review.is_assigned ? "Waiting" : "Not assigned"}
-                            </Button>
+                            <span title={review.blocked_reason ?? undefined}>
+                              <Button size="sm" variant="outline" disabled>
+                                {!review.is_assigned
+                                  ? "Not assigned"
+                                  : review.assessment_status === "submitted"
+                                    ? "Submitted"
+                                    : period.status !== "open"
+                                      ? "Period closed"
+                                      : "Waiting"}
+                              </Button>
+                            </span>
                           )}
                         </div>
                       </TableCell>

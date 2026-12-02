@@ -23,6 +23,7 @@ export interface ReviewSummary {
   is_assigned: boolean;
   version: number;
   can_review: boolean;
+  can_view?: boolean;
   blocked_reason: string | null;
   final_score: string | null;
   total_score: number | null;

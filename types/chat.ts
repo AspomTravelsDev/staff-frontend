@@ -59,7 +59,26 @@ export interface PaginatedMessagesResponse {
         read_through_message_id?: string | null;
         current_page: number;
         has_more_pages: boolean;
-      other_last_read_at?: string | null;
+        has_newer_pages?: boolean;
+        around_message_id?: string | null;
+        other_last_read_at?: string | null;
+    };
+}
+
+export interface ChatSearchMatch {
+    id: string;
+    body_snippet: string | null;
+    sender_name: string | null;
+    created_at: string | null;
+    matched_attachment: string | null;
+}
+
+export interface ChatSearchResponse {
+    data: ChatSearchMatch[];
+    meta: {
+        total: number;
+        limit: number;
+        query: string;
     };
 }
 

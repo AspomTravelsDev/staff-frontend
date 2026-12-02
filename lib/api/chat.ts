@@ -42,3 +42,11 @@ export async function deleteMessagesBatch(...args: Parameters<typeof actions.del
 export async function getAttachmentDownloadUrl(...args: Parameters<typeof actions.getAttachmentDownloadUrl>): Promise<ActionData<Awaited<ReturnType<typeof actions.getAttachmentDownloadUrl>>>> {
   return callAction(() => actions.getAttachmentDownloadUrl(...args));
 }
+
+export async function searchConversationMessages(...args: Parameters<typeof actions.searchConversationMessages>): Promise<ActionData<Awaited<ReturnType<typeof actions.searchConversationMessages>>>> {
+  return callAction(() => actions.searchConversationMessages(...args));
+}
+
+export async function getMessagesAround(...args: Parameters<typeof actions.getMessagesAround>): Promise<ActionData<Awaited<ReturnType<typeof actions.getMessagesAround>>>> {
+  return callAction(() => actions.getMessagesAround(...args));
+}

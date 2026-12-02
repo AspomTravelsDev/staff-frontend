@@ -44,7 +44,7 @@ import {
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
-import { Conversation, Message, MessageAttachment } from "@/types/chat";
+import { ChatSearchMatch, Conversation, Message, MessageAttachment } from "@/types/chat";
 import { toProxiedImageUrl } from "@/lib/utils/image-url";
 import { loadOpeningChat } from "@/lib/chat-opening";
 import {
@@ -64,6 +64,8 @@ import { extractSecretInfo, formatSecretTag } from "@/lib/secret-helpers";
 import { useOptionalUser } from "@/providers/user-provider";
 import {
   getMessages,
+  getMessagesAround,
+  searchConversationMessages,
   sendMessage,
   updateMessage,
   deleteMessage,
@@ -95,6 +97,13 @@ function formatFileSize(bytes: number): string {
 function formatMsgTime(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatSearchResultDate(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 export function ChatWindow({
@@ -134,6 +143,14 @@ export function ChatWindow({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
+  const [serverSearchResults, setServerSearchResults] = useState<ChatSearchMatch[]>([]);
+  const [serverSearchTotal, setServerSearchTotal] = useState(0);
+  const [searchingServer, setSearchingServer] = useState(false);
+  const [jumpingToMessageId, setJumpingToMessageId] = useState<string | null>(null);
+  const [isViewingHistoryWindow, setIsViewingHistoryWindow] = useState(false);
+  const isViewingHistoryWindowRef = useRef(false);
+  isViewingHistoryWindowRef.current = isViewingHistoryWindow;
+  const searchRequestRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Multi-select & Batch actions state
@@ -353,6 +370,12 @@ export function ChatWindow({
     setSearchOpen(false);
     setSearchQuery("");
     setCurrentMatchIndex(0);
+    setServerSearchResults([]);
+    setServerSearchTotal(0);
+    setSearchingServer(false);
+    setJumpingToMessageId(null);
+    setIsViewingHistoryWindow(false);
+    searchRequestRef.current++;
     setIsSelectionMode(false);
     setSelectedMessageIds(new Set());
     setBatchDeleteConfirmOpen(false);
@@ -371,7 +394,13 @@ export function ChatWindow({
     let active = true;
 
     const refreshLatestMessages = async () => {
-      if (document.visibilityState !== "visible" || openingLoadingRef.current) return;
+      if (
+        document.visibilityState !== "visible" ||
+        openingLoadingRef.current ||
+        isViewingHistoryWindowRef.current
+      ) {
+        return;
+      }
       try {
         const result = await getMessages(conversation.id, 1);
         if (!active) return;
@@ -499,7 +528,7 @@ export function ChatWindow({
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const container = e.currentTarget;
-    if (container.scrollTop <= 50 && hasMore && !loadingMore && !loading) {
+    if (container.scrollTop <= 50 && hasMore && !loadingMore && !loading && !isViewingHistoryWindow) {
       handleLoadMore();
     }
   }
@@ -681,6 +710,11 @@ export function ChatWindow({
         return prev.map((m) => (m.id === tempId ? realMsg : m));
       });
 
+      if (isViewingHistoryWindowRef.current) {
+        setIsViewingHistoryWindow(false);
+        void fetchInitialMessages(conversation.id, true);
+      }
+
       onMessageSentRef.current?.();
     } catch (err: unknown) {
       setMessages((prev) => prev.filter((msg) => msg.id !== tempId));
@@ -715,10 +749,53 @@ export function ChatWindow({
     catch { toast.error("Could not copy the message. Please try again."); }
   }, []);
 
-  // Search logic
+  // Search logic (server-side full-history search for 2+ chars; local instant fallback for 1 char)
+  const trimmedSearchQuery = searchQuery.trim();
+  const useServerSearch = trimmedSearchQuery.length >= 2;
+
+  useEffect(() => {
+    if (!searchOpen || !conversation || !useServerSearch) {
+      searchRequestRef.current++;
+      setServerSearchResults([]);
+      setServerSearchTotal(0);
+      setSearchingServer(false);
+      return;
+    }
+
+    const reqId = ++searchRequestRef.current;
+    const convId = conversation.id;
+    setSearchingServer(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await searchConversationMessages(convId, trimmedSearchQuery, 50);
+        if (reqId !== searchRequestRef.current) return;
+        setServerSearchResults(res.data);
+        setServerSearchTotal(res.meta.total);
+        setCurrentMatchIndex(0);
+      } catch (err) {
+        if (reqId !== searchRequestRef.current) return;
+        console.warn("Conversation search failed:", err);
+      } finally {
+        if (reqId === searchRequestRef.current) {
+          setSearchingServer(false);
+        }
+      }
+    }, 280);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [searchOpen, conversation?.id, trimmedSearchQuery, useServerSearch]);
+
+  const localSearchMatches = useMemo(
+    () => (useServerSearch ? [] : searchMessagesInChat(messages, searchQuery)),
+    [messages, searchQuery, useServerSearch],
+  );
+
   const searchMatches = useMemo(
-    () => searchMessagesInChat(messages, searchQuery),
-    [messages, searchQuery],
+    () => (useServerSearch ? serverSearchResults.map((r) => r.id) : localSearchMatches),
+    [useServerSearch, serverSearchResults, localSearchMatches],
   );
   const searchMatchSet = useMemo(() => new Set(searchMatches), [searchMatches]);
 
@@ -728,15 +805,48 @@ export function ChatWindow({
     }
   }, [searchMatches.length, currentMatchIndex]);
 
+  const jumpToSearchMatch = useCallback(
+    async (matchId: string) => {
+      if (!conversation) return;
+      if (messagesById.has(matchId)) {
+        const el = document.getElementById(`chat-message-${matchId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        return;
+      }
+
+      setJumpingToMessageId(matchId);
+      try {
+        const res = await getMessagesAround(conversation.id, matchId);
+        const windowMessages = [...res.data].reverse();
+        setMessages(windowMessages);
+        setHasMore(res.meta.has_more_pages);
+        setIsViewingHistoryWindow(Boolean(res.meta.has_newer_pages));
+        if (res.meta.other_last_read_at !== undefined) {
+          setOtherLastReadAt(res.meta.other_last_read_at || null);
+        }
+        window.setTimeout(() => {
+          const el = document.getElementById(`chat-message-${matchId}`);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }, 60);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not jump to message.");
+      } finally {
+        setJumpingToMessageId(null);
+      }
+    },
+    [conversation, messagesById],
+  );
+
   useEffect(() => {
     if (!searchOpen || searchMatches.length === 0) return;
     const matchId = searchMatches[currentMatchIndex];
     if (!matchId) return;
-    const el = document.getElementById(`chat-message-${matchId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-  }, [searchOpen, currentMatchIndex, searchMatches]);
+    void jumpToSearchMatch(matchId);
+  }, [searchOpen, currentMatchIndex, searchMatches, jumpToSearchMatch]);
 
   const handleNextSearchMatch = () => {
     if (searchMatches.length === 0) return;
@@ -746,6 +856,12 @@ export function ChatWindow({
   const handlePrevSearchMatch = () => {
     if (searchMatches.length === 0) return;
     setCurrentMatchIndex((prev) => (prev - 1 + searchMatches.length) % searchMatches.length);
+  };
+
+  const handleJumpToLatest = () => {
+    if (!conversation) return;
+    setIsViewingHistoryWindow(false);
+    void fetchInitialMessages(conversation.id, true);
   };
 
   // Selection & Batch actions logic
@@ -1468,76 +1584,134 @@ export function ChatWindow({
 
       {/* In-chat Search Bar */}
       {searchOpen && (
-        <div className="px-3 py-2 bg-card border-b border-border flex items-center gap-2 shrink-0 animate-in fade-in slide-in-from-top-1 duration-150">
-          <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              ref={searchInputRef}
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setCurrentMatchIndex(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (e.shiftKey) handlePrevSearchMatch();
-                  else handleNextSearchMatch();
-                } else if (e.key === "Escape") {
+        <div className="bg-card border-b border-border shrink-0 animate-in fade-in slide-in-from-top-1 duration-150">
+          <div className="px-3 py-2 flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                ref={searchInputRef}
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentMatchIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (e.shiftKey) handlePrevSearchMatch();
+                    else handleNextSearchMatch();
+                  } else if (e.key === "Escape") {
+                    setSearchOpen(false);
+                    setSearchQuery("");
+                  }
+                }}
+                placeholder="Search full chat history (min 2 chars)..."
+                className="pl-8 pr-24 h-8 text-xs bg-muted/40 focus:bg-background"
+              />
+              <div className="absolute right-2 top-2 flex items-center gap-1 text-[11px] text-muted-foreground pointer-events-none">
+                {searchingServer || jumpingToMessageId ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                ) : searchMatches.length > 0 ? (
+                  <span className="tabular-nums">
+                    {`${currentMatchIndex + 1} of ${
+                      useServerSearch && serverSearchTotal > searchMatches.length
+                        ? `${searchMatches.length}+`
+                        : searchMatches.length
+                    }`}
+                  </span>
+                ) : trimmedSearchQuery ? (
+                  <span className="text-muted-foreground/80">0 results</span>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <Button
+                variant="ghost"
+                size="icon"
+                disabled={searchMatches.length === 0}
+                onClick={handlePrevSearchMatch}
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                title="Previous match (Shift+Enter)"
+                aria-label="Previous match"
+              >
+                <ChevronUp className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                disabled={searchMatches.length === 0}
+                onClick={handleNextSearchMatch}
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                title="Next match (Enter)"
+                aria-label="Next match"
+              >
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => {
                   setSearchOpen(false);
                   setSearchQuery("");
-                }
-              }}
-              placeholder="Search in conversation..."
-              className="pl-8 pr-20 h-8 text-xs bg-muted/40 focus:bg-background"
-            />
-            <div className="absolute right-2 top-2 flex items-center gap-1 text-[11px] text-muted-foreground pointer-events-none">
-              {searchMatches.length > 0 ? (
-                <span>
-                  {`${currentMatchIndex + 1} of ${searchMatches.length}`}
-                </span>
-              ) : searchQuery.trim() ? (
-                <span className="text-muted-foreground/80">0 results</span>
-              ) : null}
+                }}
+                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                title="Close search"
+                aria-label="Close search"
+              >
+                <X className="h-4 w-4" />
+              </Button>
             </div>
           </div>
-          <div className="flex items-center gap-0.5 shrink-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={searchMatches.length === 0}
-              onClick={handlePrevSearchMatch}
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-              title="Previous match (Shift+Enter)"
-              aria-label="Previous match"
-            >
-              <ChevronUp className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={searchMatches.length === 0}
-              onClick={handleNextSearchMatch}
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-              title="Next match (Enter)"
-              aria-label="Next match"
-            >
-              <ChevronDown className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                setSearchOpen(false);
-                setSearchQuery("");
-              }}
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-              title="Close search"
-              aria-label="Close search"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
+
+          {useServerSearch && serverSearchResults.length > 0 && (
+            <div className="max-h-44 overflow-y-auto border-t border-border/70 divide-y divide-border/50 bg-muted/20">
+              {serverSearchResults.map((match, idx) => {
+                const isActive = idx === currentMatchIndex;
+                return (
+                  <button
+                    key={match.id}
+                    type="button"
+                    onClick={() => {
+                      setCurrentMatchIndex(idx);
+                      void jumpToSearchMatch(match.id);
+                    }}
+                    className={`w-full px-3 py-1.5 text-left transition-colors hover:bg-muted/60 ${
+                      isActive ? "bg-primary/10" : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium truncate text-foreground">
+                        {match.sender_name || "Unknown"}
+                      </span>
+                      <span className="shrink-0 text-muted-foreground tabular-nums">
+                        {formatSearchResultDate(match.created_at)}
+                      </span>
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {match.body_snippet || (match.matched_attachment ? `Attachment: ${match.matched_attachment}` : "Attachment")}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {isViewingHistoryWindow && (
+        <div className="px-3 py-1.5 bg-amber-50/80 dark:bg-amber-950/40 border-b border-amber-200/80 dark:border-amber-900 flex items-center justify-between gap-2 text-xs shrink-0">
+          <span className="text-amber-900 dark:text-amber-200 font-medium">
+            Viewing older messages
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleJumpToLatest}
+            className="h-6 px-2 text-[11px] bg-background"
+          >
+            Jump to latest
+          </Button>
         </div>
       )}
 
