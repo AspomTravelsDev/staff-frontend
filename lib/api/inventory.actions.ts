@@ -155,13 +155,13 @@ export interface InventoryAssignment {
     staffConditionRating?: InventoryConditionRating;
     staffConditionDetails?: string;
     staffNotes?: string;
-    staffDecision?: InventoryAssignmentDecision;
+    staffDecision?: InventoryAssignmentDecision | "waived";
     staffDecidedAt?: string;
     returnConditionRating?: InventoryConditionRating | "Broken" | "Lost";
     returnConditionDetails?: string;
     damageAssessmentFee?: number;
     officerNotes?: string;
-    officerDecision?: InventoryAssignmentDecision;
+    officerDecision?: InventoryAssignmentDecision | "cancelled";
     officerDecidedAt?: string;
     complianceNotes?: string;
     complianceDecision?: InventoryAssignmentDecision;
@@ -836,13 +836,19 @@ export async function initiateSingleReturn(
     itemId: string,
     notes?: string,
     conditionRating?: InventoryConditionRating | "Broken",
-    conditionDetails?: string
+    conditionDetails?: string,
+    options?: {
+        skipStaffHandover?: boolean;
+        waiverReason?: string;
+    }
 ): Promise<ActionResult<InventoryAssignment>> {
     return runAction(async (): Promise<InventoryAssignment> => {
         const response = await api.post<any>(`/api/my-inventory/assignments/${itemId}/return`, {
             notes,
             condition_rating: conditionRating,
             condition_details: conditionDetails,
+            skip_staff_handover: options?.skipStaffHandover || undefined,
+            waiver_reason: options?.waiverReason || undefined,
         });
         if (!response.success) {
             throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to initiate device return", response.error.code);
@@ -854,13 +860,19 @@ export async function initiateSingleReturn(
 
 export async function initiateFullClearance(
     assigneeId: string,
-    notes?: string
+    notes?: string,
+    options?: {
+        skipStaffHandover?: boolean;
+        waiverReason?: string;
+    }
 ): Promise<ActionResult<ApiResponse<InventoryAssignment[]>>> {
     return runAction(async (): Promise<ApiResponse<InventoryAssignment[]>> => {
         try {
             const response = await api.post<{ data?: unknown[] }>("/api/admin/inventory/clearance/full", {
                 assignee_id: assigneeId,
                 notes,
+                skip_staff_handover: options?.skipStaffHandover || undefined,
+                waiver_reason: options?.waiverReason || undefined,
             });
             if (!response.success) {
                 // Older backends return only the message for this expected outcome.
@@ -884,6 +896,38 @@ export async function initiateFullClearance(
             };
         }
     }, "initiateFullClearance");
+}
+
+export async function waiveClearanceStaffHandover(
+    assignmentId: string,
+    reason: string
+): Promise<ActionResult<InventoryAssignment>> {
+    return runAction(async (): Promise<InventoryAssignment> => {
+        const response = await api.patch<any>(`/api/admin/inventory/clearance/${assignmentId}/waive-staff`, {
+            reason,
+        });
+        if (!response.success) {
+            throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to waive staff handover", response.error.code);
+        }
+        revalidateInventoryRoutes();
+        return mapAssignment(response.data.data);
+    }, "waiveClearanceStaffHandover");
+}
+
+export async function cancelPendingInventoryAssignment(
+    assignmentId: string,
+    reason: string
+): Promise<ActionResult<InventoryAssignment>> {
+    return runAction(async (): Promise<InventoryAssignment> => {
+        const response = await api.patch<any>(`/api/admin/inventory/assignments/${assignmentId}/cancel`, {
+            reason,
+        });
+        if (!response.success) {
+            throw new ExpectedActionError((response.error as any)?.message || response.error?.error || "Failed to cancel pending assignment", response.error.code);
+        }
+        revalidateInventoryRoutes();
+        return mapAssignment(response.data.data);
+    }, "cancelPendingInventoryAssignment");
 }
 
 export async function getClearanceOfficerQueue(includeClosed = false): Promise<ActionResult<InventoryAssignment[]>> {

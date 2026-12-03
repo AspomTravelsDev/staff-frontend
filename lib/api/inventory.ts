@@ -83,6 +83,14 @@ export async function initiateFullClearance(...args: Parameters<typeof actions.i
   return callAction(() => actions.initiateFullClearance(...args));
 }
 
+export async function waiveClearanceStaffHandover(...args: Parameters<typeof actions.waiveClearanceStaffHandover>): Promise<ActionData<Awaited<ReturnType<typeof actions.waiveClearanceStaffHandover>>>> {
+  return callAction(() => actions.waiveClearanceStaffHandover(...args));
+}
+
+export async function cancelPendingInventoryAssignment(...args: Parameters<typeof actions.cancelPendingInventoryAssignment>): Promise<ActionData<Awaited<ReturnType<typeof actions.cancelPendingInventoryAssignment>>>> {
+  return callAction(() => actions.cancelPendingInventoryAssignment(...args));
+}
+
 export async function getClearanceOfficerQueue(...args: Parameters<typeof actions.getClearanceOfficerQueue>): Promise<ActionData<Awaited<ReturnType<typeof actions.getClearanceOfficerQueue>>>> {
   return callAction(() => actions.getClearanceOfficerQueue(...args));
 }

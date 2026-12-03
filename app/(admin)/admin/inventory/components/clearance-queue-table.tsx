@@ -11,6 +11,7 @@ import {
   getClearanceOfficerQueue,
   inspectClearanceReturn,
   approveClearanceCompliance,
+  waiveClearanceStaffHandover,
 } from "@/lib/api/inventory";
 import { AssetClearancePdfButton } from "@/components/inventory/asset-clearance-pdf-button";
 import { Badge } from "@/components/ui/badge";
@@ -100,6 +101,32 @@ export function ClearanceQueueTable({
   const [notes, setNotes] = useState("");
   const [returnChecklist, setReturnChecklist] = useState<GadgetChecklist | undefined>(initialAssignment ? { ...(initialAssignment.returnChecklist ?? initialAssignment.staffChecklist ?? initialAssignment.adminChecklist ?? initialAssignment.inventoryItem?.defaultChecklist ?? { screen: "", charger: "", buttons: "", battery: "", ports: "", cameraMic: "", overall: "" }) } : undefined);
   const [loading, setLoading] = useState(false);
+  const [waivingItem, setWaivingItem] = useState<InventoryAssignment | null>(null);
+  const [waiveReason, setWaiveReason] = useState("");
+  const [waiving, setWaiving] = useState(false);
+
+  async function handleWaiveStaffHandover(e: React.FormEvent) {
+    e.preventDefault();
+    if (!waivingItem) return;
+    const trimmed = waiveReason.trim();
+    if (trimmed.length < 5) {
+      toast.error("Please enter a reason (at least 5 characters) for waiving staff handover.");
+      return;
+    }
+    setWaiving(true);
+    try {
+      const updated = await waiveClearanceStaffHandover(waivingItem.id, trimmed);
+      setAllRecords((prev) => prev.map((rec) => (rec.id === updated.id ? updated : rec)));
+      toast.success("Staff handover waived. Ready for IT physical inspection.");
+      setWaivingItem(null);
+      setWaiveReason("");
+      router.refresh();
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : "Failed to waive staff handover.");
+    } finally {
+      setWaiving(false);
+    }
+  }
 
   const closeReview = () => { setSelected(null); onReviewClose?.(); };
 
@@ -203,9 +230,22 @@ export function ClearanceQueueTable({
                       <p className="break-all text-xs text-muted-foreground">{item.inventoryItem?.serialNumber}</p>
                       <p className="text-sm text-muted-foreground">{stage >= 0 ? clearanceStages[stage] : "Cancelled"}{stage < 3 && stage >= 0 ? " pending" : ""}</p>
                       {item.complianceDecision === "rejected" && item.complianceNotes && <p className="text-sm">Changes requested: {item.complianceNotes}</p>}
+                      {item.staffDecision === "waived" && <p className="text-xs text-amber-700 dark:text-amber-300">Staff handover waived{item.staffNotes ? ` · ${item.staffNotes}` : ""}</p>}
                       {item.returnConditionRating && <p className="text-xs text-muted-foreground">Reported condition: {item.returnConditionRating}{item.officerDecision === "approved" ? ` · Damage fee: NGN ${(item.damageAssessmentFee ?? 0).toLocaleString()}` : " · Fee not yet assessed"}</p>}
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
+                      {mode === "officer" && item.status === "return_pending_staff" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setWaivingItem(item);
+                            setWaiveReason("");
+                          }}
+                        >
+                          Waive staff handover
+                        </Button>
+                      )}
                       {actionable && <Button size="sm" variant={mode === "officer" && stage === 2 ? "outline" : "default"} onClick={() => openInspectionModal(item)}>{mode === "compliance" ? "Review clearance" : stage === 1 ? "Inspect return" : "Edit inspection"}</Button>}
                       {item.status === "cleared" && <AssetClearancePdfButton assignment={item} label="Device clearance form" allAssignments={[item]} size="sm" />}
                     </div>
@@ -412,6 +452,57 @@ export function ClearanceQueueTable({
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!waivingItem}
+        onOpenChange={(open) => {
+          if (!open && !waiving) {
+            setWaivingItem(null);
+            setWaiveReason("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Waive Staff Handover</DialogTitle>
+            <DialogDescription>
+              Move{" "}
+              <span className="font-semibold text-foreground">
+                {waivingItem?.inventoryItem?.name || "this device"}
+              </span>{" "}
+              ({waivingItem?.assignee?.name || "assigned staff"}) straight to IT Physical Inspection when the employee has left or cannot complete portal handover.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleWaiveStaffHandover} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="waiveReasonInput">
+                Audit Reason <span className="text-destructive">*</span>
+              </Label>
+              <Textarea
+                id="waiveReasonInput"
+                required
+                value={waiveReason}
+                onChange={(e) => setWaiveReason(e.target.value)}
+                placeholder="e.g. Staff resigned and returned laptop directly to IT without portal access."
+                rows={3}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setWaivingItem(null)}
+                disabled={waiving}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={waiving}>
+                {waiving ? "Moving…" : "Move to IT Inspection"}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </>

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import {
   updateInventoryItem,
   deleteInventoryItem,
+  cancelPendingInventoryAssignment,
   getInventoryItemAssignments,
   getEmployeeEquipment,
   InventoryItemPayload,
@@ -63,6 +64,16 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { InventoryItem } from "@/lib/api/inventory";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -89,6 +100,9 @@ export function InventoryTable({ items, employees, isOfficer = true, onNavigateT
   );
   const [itemToAssign, setItemToAssign] = useState<InventoryItem | null>(null);
   const [itemToClear, setItemToClear] = useState<InventoryItem | null>(null);
+  const [itemToCancelAssignment, setItemToCancelAssignment] = useState<InventoryItem | null>(null);
+  const [cancelAssignmentReason, setCancelAssignmentReason] = useState("");
+  const [isCancellingAssignment, setIsCancellingAssignment] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
@@ -282,6 +296,19 @@ export function InventoryTable({ items, employees, isOfficer = true, onNavigateT
                           <RotateCcw className="mr-2 h-4 w-4 text-blue-500" /> Request return
                         </DropdownMenuItem>
                       )}
+                      {isOfficer &&
+                        item.openAssignment?.type === "assignment" &&
+                        item.openAssignment?.status === "pending_staff" && (
+                          <DropdownMenuItem
+                            className="text-amber-700 dark:text-amber-300"
+                            onClick={() => {
+                              setItemToCancelAssignment(item);
+                              setCancelAssignmentReason("");
+                            }}
+                          >
+                            <RotateCcw className="mr-2 h-4 w-4" /> Cancel pending assignment
+                          </DropdownMenuItem>
+                        )}
                       <DropdownMenuSeparator />
                       {isOfficer && (
                         <DropdownMenuItem
@@ -448,6 +475,87 @@ export function InventoryTable({ items, employees, isOfficer = true, onNavigateT
         item={itemToClear}
         employees={employees}
       />
+
+      <Dialog
+        open={!!itemToCancelAssignment}
+        onOpenChange={(open) => {
+          if (!open && !isCancellingAssignment) {
+            setItemToCancelAssignment(null);
+            setCancelAssignmentReason("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cancel Pending Assignment</DialogTitle>
+            <DialogDescription>
+              Cancel the unaccepted assignment of{" "}
+              <span className="font-semibold text-foreground">
+                {itemToCancelAssignment?.name}
+              </span>{" "}
+              to{" "}
+              <span className="font-semibold text-foreground">
+                {itemToCancelAssignment?.openAssignment?.assignee?.name || "staff"}
+              </span>{" "}
+              and return it to Storage.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const assignmentId = itemToCancelAssignment?.openAssignment?.id;
+              if (!assignmentId) return;
+              const trimmed = cancelAssignmentReason.trim();
+              if (trimmed.length < 5) {
+                toast.error("Please enter a reason (at least 5 characters).");
+                return;
+              }
+              setIsCancellingAssignment(true);
+              try {
+                await cancelPendingInventoryAssignment(assignmentId, trimmed);
+                toast.success("Pending assignment cancelled. Asset returned to Storage.");
+                setItemToCancelAssignment(null);
+                setCancelAssignmentReason("");
+                router.refresh();
+              } catch (error: unknown) {
+                toast.error(
+                  error instanceof Error ? error.message : "Failed to cancel pending assignment."
+                );
+              } finally {
+                setIsCancellingAssignment(false);
+              }
+            }}
+            className="space-y-4"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="cancelAssignmentReason">
+                Cancellation Reason <span className="text-destructive">*</span>
+              </Label>
+              <Textarea
+                id="cancelAssignmentReason"
+                required
+                value={cancelAssignmentReason}
+                onChange={(e) => setCancelAssignmentReason(e.target.value)}
+                placeholder="e.g. Staff left before acknowledging receipt of this laptop."
+                rows={3}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setItemToCancelAssignment(null)}
+                disabled={isCancellingAssignment}
+              >
+                Keep Pending
+              </Button>
+              <Button type="submit" variant="destructive" disabled={isCancellingAssignment}>
+                {isCancellingAssignment ? "Cancelling…" : "Cancel Assignment"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog
         open={!!itemToDelete}

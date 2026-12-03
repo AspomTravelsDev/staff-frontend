@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { InventoryItem, initiateSingleReturn } from "@/lib/api/inventory";
@@ -33,27 +34,49 @@ export function InitiateDeviceClearanceDialog({
   employees = [],
 }: InitiateDeviceClearanceDialogProps) {
   const [notes, setNotes] = useState("");
+  const [skipStaffHandover, setSkipStaffHandover] = useState(false);
+  const [waiverReason, setWaiverReason] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
+  const assignedEmp = item ? employees.find((e) => e.id === item.assignedTo) : undefined;
+  const isInactiveStaff = Boolean(assignedEmp && assignedEmp.status === "Inactive");
+
+  useEffect(() => {
+    if (open) {
+      setSkipStaffHandover(isInactiveStaff);
+      setWaiverReason("");
+      setNotes("");
+    }
+  }, [open, isInactiveStaff]);
+
   if (!item) return null;
 
-  const assignedEmp = employees.find((e) => e.id === item.assignedTo);
   const staffName = assignedEmp
     ? `${assignedEmp.firstName} ${assignedEmp.lastName}`
     : item.openAssignment?.assignee?.name || "Assigned Staff";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (skipStaffHandover && waiverReason.trim().length < 5) {
+      toast.error("Please enter a reason (at least 5 characters) for waiving staff handover.");
+      return;
+    }
     setLoading(true);
 
     try {
-      await initiateSingleReturn(item.id, notes || undefined);
+      await initiateSingleReturn(item.id, notes || undefined, undefined, undefined, {
+        skipStaffHandover,
+        waiverReason: skipStaffHandover ? waiverReason.trim() : undefined,
+      });
       toast.success(
-        `Clearance initiated for ${item.name}. ${staffName} has been notified to report device condition in My IT Assets.`
+        skipStaffHandover
+          ? `Clearance initiated for ${item.name} with staff handover waived. Ready for IT inspection.`
+          : `Clearance initiated for ${item.name}. ${staffName} has been notified to report device condition in My IT Assets.`
       );
       onOpenChange(false);
       setNotes("");
+      setWaiverReason("");
       router.refresh();
     } catch (error: any) {
       toast.error(error.message || "Failed to initiate device clearance.");
@@ -106,11 +129,53 @@ export function InitiateDeviceClearanceDialog({
         <Alert className="bg-amber-50 border-amber-200/80 text-amber-900 py-2.5 px-3">
           <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
           <AlertDescription className="text-xs leading-relaxed text-amber-800">
-            A notification will be dispatched to <strong>{staffName}</strong> in their <strong>My IT Assets</strong> portal. They will be required to inspect and self-declare the condition of the gadget before handing it over to IT.
+            {skipStaffHandover ? (
+              <>
+                Staff handover will be <strong>waived</strong> and logged for audit. The device will move directly to <strong>IT Physical Inspection</strong> and then Compliance sign-off.
+              </>
+            ) : (
+              <>
+                A notification will be dispatched to <strong>{staffName}</strong> in their <strong>My IT Assets</strong> portal. They will be required to inspect and self-declare the condition of the gadget before handing it over to IT.
+              </>
+            )}
           </AlertDescription>
         </Alert>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+          <div className="flex items-start gap-2.5 rounded-lg border p-3 bg-muted/20">
+            <Checkbox
+              id="skipStaffHandoverSingle"
+              checked={skipStaffHandover}
+              onCheckedChange={(checked) => setSkipStaffHandover(checked === true)}
+              className="mt-0.5"
+            />
+            <div className="space-y-0.5">
+              <Label htmlFor="skipStaffHandoverSingle" className="text-xs font-semibold cursor-pointer">
+                Staff unavailable / already left (skip staff handover)
+              </Label>
+              <p className="text-[11px] text-muted-foreground">
+                Use this when the employee has exited or cannot access the portal.
+              </p>
+            </div>
+          </div>
+
+          {skipStaffHandover && (
+            <div className="space-y-2">
+              <Label htmlFor="waiverReasonSingle" className="text-xs font-semibold">
+                Handover Waiver Reason <span className="text-destructive">*</span>
+              </Label>
+              <Textarea
+                id="waiverReasonSingle"
+                required
+                placeholder="e.g. Staff resigned and left device at reception; portal account deactivated."
+                value={waiverReason}
+                onChange={(e) => setWaiverReason(e.target.value)}
+                rows={2}
+                className="text-xs"
+              />
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="notes" className="text-xs font-semibold">
               Clearance Context / Reason (Optional)
