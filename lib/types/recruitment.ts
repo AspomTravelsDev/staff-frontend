@@ -154,8 +154,8 @@ export interface RecruitmentCandidate {
   name: string;
   email: string | null;
   phone: string | null;
-  cv_file_path: string;
-  cv_original_name: string;
+  cv_file_path: string | null;
+  cv_original_name: string | null;
   cv_extracted_text: string | null;
   ai_score: number | null;
   ai_summary: string | null;

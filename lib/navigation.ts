@@ -349,6 +349,12 @@ export const departmentNav: NavItem[] = [
     allowedRoles: ["hr", "super", "mp", "md"],
   },
   {
+    title: "Interview Tests",
+    url: "/hr/interview-tests",
+    icon: FileText,
+    allowedRoles: ["hr", "super", "mp", "md"],
+  },
+  {
     title: "Attendance Requests",
     url: "/hr/attendance-requests",
     icon: CalendarCheck,

@@ -73,7 +73,7 @@ export function CreateTaskDialog({
   const [recurrence, setRecurrence] = useState<TaskRecurrence | "none">("none");
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [remindBeforeHours, setRemindBeforeHours] = useState<number>(24);
-  const [enableEmail, setEnableEmail] = useState(true);
+  const [enableEmail, setEnableEmail] = useState(false);
   const [enablePush, setEnablePush] = useState(true);
 
   // Fetch colleagues on open
@@ -107,7 +107,7 @@ export function CreateTaskDialog({
       setPriority(taskToEdit.priority || "medium");
       setRecurrence(taskToEdit.recurrence || "none");
       setRemindBeforeHours(taskToEdit.remind_before_hours ?? 24);
-      setEnableEmail(taskToEdit.enable_email_reminder ?? true);
+      setEnableEmail(taskToEdit.enable_email_reminder ?? false);
       setEnablePush(taskToEdit.enable_push_reminder ?? true);
       setAssigneeId(taskToEdit.is_delegated ? taskToEdit.user_id : "self");
     } else {
@@ -120,7 +120,7 @@ export function CreateTaskDialog({
       setPriority("medium");
       setRecurrence("none");
       setRemindBeforeHours(24);
-      setEnableEmail(true);
+      setEnableEmail(false);
       setEnablePush(true);
       setAssigneeId(requireColleague ? "" : "self");
       setColleagueSearch("");
@@ -197,7 +197,7 @@ export function CreateTaskDialog({
         recurrence: assigneeId === "self" && recurrence !== "none" ? recurrence : null,
         priority,
         remind_before_hours: Number(remindBeforeHours),
-        enable_email_reminder: enableEmail,
+        enable_email_reminder: false,
         enable_push_reminder: enablePush,
         assigned_to_user_id: assigneeId !== "self" ? assigneeId : null,
       };
@@ -360,7 +360,7 @@ export function CreateTaskDialog({
               {selectedColleague && (
                 <div className="flex items-start gap-2 p-2.5 rounded-lg border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200">
                   <div>
-                    <span className="font-semibold">{selectedColleague.name}</span> will receive an instant Web Push notification and email alert with this deadline, plus automated reminders before it is due.
+                    <span className="font-semibold">{selectedColleague.name}</span> will receive an instant Web Push notification, plus automated Web Push reminders before it is due.
                   </div>
                 </div>
               )}
@@ -527,20 +527,6 @@ export function CreateTaskDialog({
                     id="push-toggle"
                     checked={enablePush}
                     onCheckedChange={setEnablePush}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Mail className="h-3.5 w-3.5 text-indigo-500" />
-                    <Label htmlFor="email-toggle" className="text-xs font-medium cursor-pointer">
-                      Email Notification
-                    </Label>
-                  </div>
-                  <Switch
-                    id="email-toggle"
-                    checked={enableEmail}
-                    onCheckedChange={setEnableEmail}
                   />
                 </div>
               </div>

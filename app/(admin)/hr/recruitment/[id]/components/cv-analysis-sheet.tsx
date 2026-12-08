@@ -114,15 +114,19 @@ export function CvAnalysisSheet({
                     ? "Not scored"
                     : `CV score: ${score}%`}
             </p>
-            <Button asChild variant="outline">
-              <a
-                href={`/api/recruitment/candidates/${candidate.id}/cv`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Download CV
-              </a>
-            </Button>
+            {data.cv_file_path ? (
+              <Button asChild variant="outline">
+                <a
+                  href={`/api/recruitment/candidates/${candidate.id}/cv`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Download CV
+                </a>
+              </Button>
+            ) : (
+              <span className="text-xs text-muted-foreground">No CV uploaded</span>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
             50% and above meets the screening standard. Advancing below 50%
@@ -218,18 +222,20 @@ export function CvAnalysisSheet({
                   </ul>
                 </PipelineDisclosure>
               )}
-              <Button
-                variant="outline"
-                disabled={retrying}
-                onClick={() => void onRetry(data)}
-              >
-                <RotateCw />
-                {evaluation?.status === "failed"
-                  ? "Retry AI analysis"
-                  : evaluation?.status === "not_requested"
-                    ? "Run AI analysis"
-                    : "Reanalyse CV"}
-              </Button>
+              {data.cv_file_path && (
+                <Button
+                  variant="outline"
+                  disabled={retrying}
+                  onClick={() => void onRetry(data)}
+                >
+                  <RotateCw />
+                  {evaluation?.status === "failed"
+                    ? "Retry AI analysis"
+                    : evaluation?.status === "not_requested"
+                      ? "Run AI analysis"
+                      : "Reanalyse CV"}
+                </Button>
+              )}
             </>
           )}
           {loaded && data.cv_extracted_text && (

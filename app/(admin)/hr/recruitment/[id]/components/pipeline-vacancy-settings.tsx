@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { PipelineDisclosure } from "../../components/pipeline-disclosure";
+import { useConfirmDiscard } from "../../components/confirm-discard-dialog";
 import {
   PipelineSettingsFields,
   defaultPipelineSettings,
@@ -61,15 +62,16 @@ export function PipelineVacancySettings({
     instructions,
   });
   const baseline = useRef(fingerprint);
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
   useEffect(
     () =>
       registerClose(
         async () =>
           !busy &&
           (fingerprint === baseline.current ||
-            window.confirm("Close without saving these vacancy settings?")),
+            confirmDiscard("Close without saving these vacancy settings?")),
       ),
-    [busy, fingerprint, registerClose],
+    [busy, confirmDiscard, fingerprint, registerClose],
   );
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -230,6 +232,7 @@ export function PipelineVacancySettings({
           {busy ? "Saving…" : "Save vacancy settings"}
         </Button>
       </form>
+      {discardDialog}
     </div>
   );
 }

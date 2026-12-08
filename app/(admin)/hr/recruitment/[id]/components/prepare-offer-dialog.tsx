@@ -23,6 +23,7 @@ import {
 import { onboardCandidateAction } from "@/lib/api/recruitment";
 import { sendInvite } from "@/lib/api/hr";
 import { calculateNetFromGross } from "@/lib/payroll/payroll-reverse-calculator";
+import { useConfirmDiscard } from "../../components/confirm-discard-dialog";
 import type {
   RecruitmentCandidate,
   RecruitmentRole,
@@ -66,15 +67,17 @@ export function PrepareOfferDialog({
         : null,
     );
   const inFlight = useRef(false);
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
   const breakdown = calculateNetFromGross(Number(gross) || 0, exempt);
-  function close() {
+  async function close() {
+    if (busy) return;
     if (
-      !busy &&
-      (!dirty ||
-        sentId ||
-        window.confirm("Close without saving these offer details?"))
-    )
+      !dirty ||
+      sentId ||
+      (await confirmDiscard("Close without saving these offer details?"))
+    ) {
       onClose();
+    }
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -162,10 +165,11 @@ export function PrepareOfferDialog({
     }
   }
   return (
+    <>
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) void close();
       }}
     >
       <DialogContent
@@ -302,7 +306,7 @@ export function PrepareOfferDialog({
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={close}
+                onClick={() => void close()}
               >
                 Cancel
               </Button>
@@ -314,5 +318,7 @@ export function PrepareOfferDialog({
         )}
       </DialogContent>
     </Dialog>
+    {discardDialog}
+    </>
   );
 }

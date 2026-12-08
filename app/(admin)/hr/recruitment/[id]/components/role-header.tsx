@@ -14,6 +14,7 @@ import {
 import type { RecruitmentRole, RoleStatus } from "@/lib/types/recruitment";
 import { updateRecruitmentRole } from "@/lib/api/recruitment";
 import { UploadCvDialog } from "./upload-cv-dialog";
+import { AddApplicantDialog } from "./add-applicant-dialog";
 import { EditInstructionsDialog } from "./edit-instructions-dialog";
 import { runRecruitmentRoleTour } from "./recruitment-role-tour";
 import { RoleActions } from "../../components/role-actions";
@@ -125,7 +126,8 @@ export function RoleHeader({ role, stats }: RoleHeaderProps) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2 [&_button]:min-h-10 [&_button]:text-sm">
-            <div id="tour-upload-cv">
+            <div id="tour-upload-cv" className="flex flex-wrap items-center gap-2">
+              <AddApplicantDialog roleId={role.id} roleTitle={role.title} disabled={currentStatus === "closed"} />
               <UploadCvDialog roleId={role.id} roleTitle={role.title} disabled={currentStatus === "closed"} screeningOnUpload={!role.pipeline_config} />
             </div>
             <RoleActions

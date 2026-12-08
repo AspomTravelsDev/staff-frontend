@@ -117,9 +117,9 @@ export function ManagementShortlist({
             <TableRow>
               {[
                 "Candidate",
-                "Oral",
-                "Written",
+                "Interview Test",
                 "Practical",
+                "Oral (HR metric)",
                 "Overall",
                 "Salary & availability",
                 "HR recommendation",
@@ -137,7 +137,7 @@ export function ManagementShortlist({
                   <p className="font-medium">{c.name}</p>
                   <p className="mt-0.5 text-muted-foreground">{c.email}</p>
                 </TableCell>
-                {(["oral_interview", "written_exam", "practical"] as const).map(
+                {(["interview_test", "practical", "oral_interview"] as const).map(
                   (s) => (
                     <TableCell key={s} className="tabular-nums">
                       {score(c.scores[s])}

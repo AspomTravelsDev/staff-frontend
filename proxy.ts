@@ -27,6 +27,7 @@ const protectedRoutes = [
 const publicRoutes = [
     "/visa/apply",
     "/applicant",
+    "/interview-test",
     "/api",
     "/auth",
     "/",

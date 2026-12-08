@@ -20,7 +20,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PipelineDisclosure } from "../../components/pipeline-disclosure";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useConfirmDiscard } from "../../components/confirm-discard-dialog";
 import {
   getRecruitmentPipeline,
   decideRecruitmentStage,
@@ -60,6 +61,7 @@ export function ApplicantStatusDialog({
     [busy, setBusy] = useState(false),
     [reload, setReload] = useState(0);
   const inFlight = useRef(false);
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
   const openingContext = useRef(initialContext);
   const loadedCallback = useRef(onContextLoaded);
   loadedCallback.current = onContextLoaded;
@@ -143,135 +145,206 @@ export function ApplicantStatusDialog({
       setBusy(false);
     }
   }
-  function canClose() {
-    return (
-      !busy &&
-      ((!reason && !action) ||
-        window.confirm("Close without recording this decision?"))
-    );
+  async function canClose() {
+    if (busy) return false;
+    if (!reason && !action) return true;
+    return confirmDiscard("Close without recording this decision?");
   }
-  function close() {
-    if (canClose()) onClose();
+  async function close() {
+    if (await canClose()) onClose();
   }
   return (
+    <>
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) void close();
       }}
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Applicant status · {candidate.name}</DialogTitle>
+          <DialogTitle>Stage decision &amp; history · {candidate.name}</DialogTitle>
           <DialogDescription>
-            {pipelineLabels[stage]} · {outcome ?? "Loading…"}
+            {pipelineLabels[stage] ?? stage} · {outcome ?? "Loading…"}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={save} className="space-y-3">
-          {context && (
-            <>
-              <div className="space-y-1.5">
-                <Label htmlFor="applicant-action">Decision</Label>
-                <Select
-                  required
-                  disabled={busy}
-                  value={action}
-                  onValueChange={setAction}
-                >
-                  <SelectTrigger id="applicant-action" className="w-full">
-                    <SelectValue placeholder="Choose a decision" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(options).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
+        {context ? (
+          <Tabs defaultValue="decision" className="space-y-4">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="decision">Decision</TabsTrigger>
+              <TabsTrigger value="history">
+                History ({context.events.length})
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="decision">
+              <form onSubmit={save} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="applicant-action">Decision</Label>
+                  <Select
+                    required
+                    disabled={busy}
+                    value={action}
+                    onValueChange={setAction}
+                  >
+                    <SelectTrigger id="applicant-action" className="w-full">
+                      <SelectValue placeholder="Choose a decision" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(options).map(([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {action && required && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="status-reason">Reason</Label>
+                    <Textarea
+                      id="status-reason"
+                      required
+                      minLength={3}
+                      maxLength={2000}
+                      disabled={busy}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                    />
+                  </div>
+                )}
+                {action === "hold" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="status-follow-up">Follow-up date</Label>
+                    <Input
+                      id="status-follow-up"
+                      type="date"
+                      required
+                      disabled={busy}
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </div>
+                )}
+                {error && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {error}
+                  </p>
+                )}
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void close()}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={
+                      !options[action] ||
+                      busy ||
+                      (required && reason.trim().length < 3) ||
+                      (action === "hold" && !date)
+                    }
+                  >
+                    {busy
+                      ? "Saving…"
+                      : action === "reject"
+                        ? "Reject & review email"
+                        : "Record decision"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </TabsContent>
+
+            <TabsContent value="history" className="space-y-4">
+              {context.records.some(
+                (record) =>
+                  record.stage !== stage && record.stage !== "cv_screening",
+              ) && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Previous stage assessments
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {context.records
+                      .filter(
+                        (record) =>
+                          record.stage !== stage &&
+                          record.stage !== "cv_screening",
+                      )
+                      .map((record) => (
+                        <Button
+                          key={record.stage}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => {
+                            void canClose().then((ok) => {
+                              if (ok) onViewStage(record.stage);
+                            });
+                          }}
+                        >
+                          View{" "}
+                          {(
+                            pipelineLabels[record.stage] ?? record.stage
+                          ).toLowerCase()}
+                        </Button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Decision history
+                </p>
+                {context.events.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No stage decisions recorded yet.
+                  </p>
+                ) : (
+                  <ol className="divide-y rounded-md border px-3 text-xs">
+                    {context.events.map((event) => (
+                      <li key={event.id} className="space-y-1 py-2.5">
+                        <p className="font-medium">
+                          {event.event} ·{" "}
+                          {pipelineLabels[event.from_stage] ?? event.from_stage}
+                          {event.to_stage !== event.from_stage
+                            ? ` → ${pipelineLabels[event.to_stage] ?? event.to_stage}`
+                            : ""}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {event.actor.name} ·{" "}
+                          {new Date(event.created_at).toLocaleString("en-GB", {
+                            timeZone: "Africa/Lagos",
+                          })}
+                        </p>
+                        {event.reason && <p>{event.reason}</p>}
+                        {event.follow_up_date && (
+                          <p>Follow up: {event.follow_up_date}</p>
+                        )}
+                      </li>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </ol>
+                )}
               </div>
-              {action && required && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="status-reason">Reason</Label>
-                  <Textarea
-                    id="status-reason"
-                    required
-                    minLength={3}
-                    maxLength={2000}
-                    disabled={busy}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                  />
-                </div>
-              )}
-              {action === "hold" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="status-follow-up">Follow-up date</Label>
-                  <Input
-                    id="status-follow-up"
-                    type="date"
-                    required
-                    disabled={busy}
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                  />
-                </div>
-              )}
-              <PipelineDisclosure title="Previous stage assessments">
-                <div className="flex flex-wrap gap-2">
-                  {context.records
-                    .filter(
-                      (record) =>
-                        record.stage !== stage &&
-                        record.stage !== "cv_screening",
-                    )
-                    .map((record) => (
-                      <Button
-                        key={record.stage}
-                        type="button"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => {
-                          if (canClose()) onViewStage(record.stage);
-                        }}
-                      >
-                        View {pipelineLabels[record.stage].toLowerCase()}
-                      </Button>
-                    ))}
-                </div>
-              </PipelineDisclosure>
-              <PipelineDisclosure
-                title={`Decision history (${context.events.length})`}
-              >
-                <ol className="divide-y text-xs">
-                  {context.events.map((event) => (
-                    <li key={event.id} className="space-y-1 py-2">
-                      <p className="font-medium">
-                        {event.event} · {pipelineLabels[event.from_stage]}
-                        {event.to_stage !== event.from_stage
-                          ? ` → ${pipelineLabels[event.to_stage]}`
-                          : ""}
-                      </p>
-                      <p className="text-muted-foreground">
-                        {event.actor.name} ·{" "}
-                        {new Date(event.created_at).toLocaleString("en-GB", {
-                          timeZone: "Africa/Lagos",
-                        })}
-                      </p>
-                      {event.reason && <p>{event.reason}</p>}
-                      {event.follow_up_date && (
-                        <p>Follow up: {event.follow_up_date}</p>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </PipelineDisclosure>
-            </>
-          )}
-          {error && (
-            <div role="alert" className="space-y-2 text-xs">
-              <p className="text-destructive">{error}</p>
-              {!context && (
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => void close()}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <div className="space-y-3 py-2 text-xs">
+            {error ? (
+              <div role="alert" className="space-y-2">
+                <p className="text-destructive">{error}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -279,33 +352,15 @@ export function ApplicantStatusDialog({
                 >
                   Retry loading
                 </Button>
-              )}
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={close}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={
-                !context ||
-                !options[action] ||
-                busy ||
-                (required && reason.trim().length < 3) ||
-                (action === "hold" && !date)
-              }
-            >
-              {busy ? "Saving…" : action === "reject" ? "Reject & review email" : "Record decision"}
-            </Button>
-          </DialogFooter>
-        </form>
+              </div>
+            ) : (
+              <p className="text-muted-foreground">Loading applicant status…</p>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
+    {discardDialog}
+    </>
   );
 }

@@ -31,6 +31,7 @@ import {
   Download,
   MoreHorizontal,
   RotateCw,
+  UploadCloud,
   Loader2,
   AlertCircle,
 } from "lucide-react";
@@ -48,6 +49,7 @@ import { CandidateEvaluationSheet } from "./candidate-evaluation-sheet";
 import { AcceptOnboardModal } from "./accept-onboard-modal";
 import { InterviewRubricDialog } from "./interview-rubric-dialog";
 import { DeleteCandidateDialog } from "./delete-candidate-dialog";
+import { AttachCvDialog } from "./attach-cv-dialog";
 import {
   Popover,
   PopoverContent,
@@ -466,7 +468,7 @@ export function CandidatesTable({
                             getScoreBadge(score)
                           )}
                         </div>
-                        {cvEvaluationFailed(candidate) && (
+                        {candidate.cv_file_path && cvEvaluationFailed(candidate) && (
                           <button
                             type="button"
                             disabled={reanalyzing !== null}
@@ -673,6 +675,7 @@ function CandidateActions({
   onReanalyze: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [attachCvOpen, setAttachCvOpen] = useState(false);
   const itemClass =
     "flex min-h-10 w-full items-center justify-start gap-2 rounded-md px-3 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
   const action = (callback: () => void) => {
@@ -680,6 +683,7 @@ function CandidateActions({
     callback();
   };
   return (
+    <>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
@@ -776,14 +780,24 @@ function CandidateActions({
           <Eye className="size-4" />
           View evaluation
         </button>
-        <button
-          className={itemClass}
-          disabled={reanalyzing}
-          onClick={() => action(onReanalyze)}
-        >
-          <RotateCw className="size-4" />
-          Reanalyze CV
-        </button>
+        {candidate.cv_file_path ? (
+          <button
+            className={itemClass}
+            disabled={reanalyzing}
+            onClick={() => action(onReanalyze)}
+          >
+            <RotateCw className="size-4" />
+            Reanalyze CV
+          </button>
+        ) : (
+          <button
+            className={itemClass}
+            onClick={() => action(() => setAttachCvOpen(true))}
+          >
+            <UploadCloud className="size-4" />
+            Upload CV
+          </button>
+        )}
         {["interviewing", "offered"].includes(candidate.status) &&
           (!assessmentEnabled || candidate.assessment_summary?.state === "submitted") && (
           <button
@@ -804,5 +818,12 @@ function CandidateActions({
         </div>
       </PopoverContent>
     </Popover>
+    <AttachCvDialog
+      candidate={candidate}
+      roleId={roleId}
+      open={attachCvOpen}
+      onOpenChange={setAttachCvOpen}
+    />
+    </>
   );
 }

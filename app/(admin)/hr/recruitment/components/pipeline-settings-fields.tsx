@@ -17,8 +17,9 @@ import { PipelineDisclosure } from "./pipeline-disclosure";
 
 export const defaultPipelineSettings = (track = ""): PipelineSettings => ({
   track,
+  include_practical: false,
   custom_questions: [],
-  thresholds: { oral_interview: 60, written_exam: 60, practical: 70 },
+  thresholds: { interview_test: 60, oral_interview: 60, practical: 70 },
 });
 
 export function DepartmentAssessmentSelect({
@@ -76,16 +77,35 @@ export function PipelineSettingsFields({
           onChange={(track) => onChange({ ...value, track })}
         />
       )}
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          disabled={locked}
+          checked={Boolean(value.include_practical)}
+          onChange={(e) =>
+            onChange({
+              ...value,
+              include_practical: e.target.checked,
+              thresholds: {
+                ...value.thresholds,
+                practical: value.thresholds.practical ?? 70,
+              },
+            })
+          }
+        />
+        <span>Requires practical test (e.g. IT)</span>
+      </label>
       <p className="text-xs text-muted-foreground">
-        Oral 35% · Written 25% · Practical 40%. Computer skills contribute 40%
-        of the written score. All questions and tasks are included.
+        {value.include_practical
+          ? "Online Test 60% · Practical 40% · Oral is an additional HR metric."
+          : "Online Test 100% · Oral is an additional HR metric."}
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         {(
           [
+            ["interview_test", "Online test pass mark"],
+            ...(value.include_practical ? ([["practical", "Practical pass mark"]] as const) : []),
             ["oral_interview", "Oral pass mark"],
-            ["written_exam", "Written pass mark"],
-            ["practical", "Practical pass mark"],
           ] as const
         ).map(([key, label]) => (
           <div key={key} className="space-y-1.5">
@@ -98,7 +118,7 @@ export function PipelineSettingsFields({
                 max={100}
                 required
                 disabled={locked}
-                value={value.thresholds[key]}
+                value={value.thresholds[key] ?? 60}
                 onChange={(e) =>
                   onChange({
                     ...value,

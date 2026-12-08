@@ -6,9 +6,15 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Clock3,
+  Download,
+  Eye,
+  FileText,
+  History,
   Loader2,
   MoreHorizontal,
   RotateCw,
+  Sparkles,
+  UploadCloud,
   Users,
   Activity,
   PauseCircle,
@@ -65,6 +71,9 @@ import {
   chunkItems,
 } from "@/lib/recruitment/cv-intake";
 import { UploadCvDialog } from "./upload-cv-dialog";
+import { AddApplicantDialog } from "./add-applicant-dialog";
+import { AttachCvDialog } from "./attach-cv-dialog";
+import { BatchPipelineActionDialog } from "./batch-pipeline-action-dialog";
 import { CvAnalysisSheet } from "./cv-analysis-sheet";
 import { ApplicantAdvanceDialog } from "./applicant-advance-dialog";
 import { StageDocumentsDialog } from "./stage-documents-dialog";
@@ -139,6 +148,8 @@ export function RecruitmentPipelineBoard({
     if (source) setReviewUpdates(previous => ({ ...previous, [id]: { source, data } }));
   }
   const [documentCandidate, setDocumentCandidate] = useState<RecruitmentCandidate | null>(null);
+  const [attachCvCandidate, setAttachCvCandidate] = useState<RecruitmentCandidate | null>(null);
+  const [batchActionOpen, setBatchActionOpen] = useState(false);
   const [stage, setStage] = useState<PipelineStage | "all">("all"),
     [search, setSearch] = useState(""),
     [outcome, setOutcome] = useState("all");
@@ -389,7 +400,7 @@ export function RecruitmentPipelineBoard({
     .slice(0, CV_BATCH_ANALYZE_LIMIT)
     .map((c) => c.id);
   function canSelectCv(candidate: RecruitmentCandidate) {
-    return candidate.pipeline_outcome === "active" && !["pending", "processing"].includes(candidate.ai_evaluation?.status ?? "") && !retrying.includes(candidate.id);
+    return Boolean(candidate.cv_file_path) && candidate.pipeline_outcome === "active" && !["pending", "processing"].includes(candidate.ai_evaluation?.status ?? "") && !retrying.includes(candidate.id);
   }
   function applyEmailStatuses(statusMap: Record<string, "sent" | "skipped">) {
     for (const [id, status] of Object.entries(statusMap)) {
@@ -665,6 +676,11 @@ export function RecruitmentPipelineBoard({
           <Button variant="outline" onClick={() => setSettingsOpen(true)}>
             Vacancy settings
           </Button>
+          <AddApplicantDialog
+            roleId={role.id}
+            roleTitle={role.title}
+            disabled={role.status === "closed"}
+          />
           <UploadCvDialog
             roleId={role.id}
             roleTitle={role.title}
@@ -764,6 +780,15 @@ export function RecruitmentPipelineBoard({
                 </Button>
               )
             )}
+            {selectedApplicants.length > 0 && (
+              <Button
+                variant="outline"
+                disabled={batchRunning || emailBatchBusy}
+                onClick={() => setBatchActionOpen(true)}
+              >
+                Batch action ({selectedApplicants.length})
+              </Button>
+            )}
             <Button variant="outline" disabled={batchRunning || !selectedApplicants.some(canSelectCv)} onClick={() => void analyzeSelected()}>{batchRunning ? "Analysing selected…" : `Analyze selected (${selectedApplicants.length})`}</Button>
             {!batchRunning && selectedApplicants.length === 0 && visibleUnscreenedIds.length > 0 && (
               <Button variant="outline" disabled={emailBatchBusy} onClick={() => void analyzeSelected(visibleUnscreenedIds)}>
@@ -845,15 +870,32 @@ export function RecruitmentPipelineBoard({
                 <TableHead>Stage</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>CV fit</TableHead>
-                <TableHead className="text-center whitespace-nowrap">
-                  Oral (35%)
-                </TableHead>
-                <TableHead className="text-center whitespace-nowrap">
-                  Written (25%)
-                </TableHead>
-                <TableHead className="text-center whitespace-nowrap">
-                  Practical (40%)
-                </TableHead>
+                {(() => {
+                  const hasPractical = Boolean(
+                    role.pipeline_config?.include_practical ||
+                      role.pipeline_config?.weights?.practical,
+                  );
+                  const onlineWeight =
+                    role.pipeline_config?.weights?.interview_test ??
+                    (hasPractical ? 60 : 100);
+                  const practicalWeight =
+                    role.pipeline_config?.weights?.practical ?? 40;
+                  return (
+                    <>
+                      <TableHead className="text-center whitespace-nowrap">
+                        Online Test ({onlineWeight}%)
+                      </TableHead>
+                      {hasPractical && (
+                        <TableHead className="text-center whitespace-nowrap">
+                          Practical ({practicalWeight}%)
+                        </TableHead>
+                      )}
+                      <TableHead className="text-center whitespace-nowrap">
+                        Oral (HR metric)
+                      </TableHead>
+                    </>
+                  );
+                })()}
                 <TableHead className="text-center font-semibold">
                   Total
                 </TableHead>
@@ -1029,13 +1071,14 @@ export function RecruitmentPipelineBoard({
                       </div>
                     </TableCell>
                     {/* Oral Interview (35%) */}
+                    {/* Online Test */}
                     <TableCell className="text-center tabular-nums">
                       {(() => {
                         const v =
-                          c.pipeline_summary?.stage_scores?.oral_interview ??
+                          c.pipeline_summary?.stage_scores?.interview_test ??
                           null;
                         const threshold =
-                          role.pipeline_config?.thresholds?.oral_interview ??
+                          role.pipeline_config?.thresholds?.interview_test ??
                           60;
                         if (v === null)
                           return (
@@ -1054,38 +1097,42 @@ export function RecruitmentPipelineBoard({
                         );
                       })()}
                     </TableCell>
-                    {/* Written Exam (25%) */}
+                    {/* Practical (when enabled for role, e.g. IT) */}
+                    {(role.pipeline_config?.include_practical ||
+                      role.pipeline_config?.weights?.practical) && (
+                      <TableCell className="text-center tabular-nums">
+                        {(() => {
+                          const v =
+                            c.pipeline_summary?.stage_scores?.practical ?? null;
+                          const threshold =
+                            role.pipeline_config?.thresholds?.practical ?? 70;
+                          if (v === null)
+                            return (
+                              <span className="text-muted-foreground">—</span>
+                            );
+                          return (
+                            <span
+                              className={
+                                v >= threshold
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-destructive"
+                              }
+                            >
+                              {v.toFixed(1)}%
+                            </span>
+                          );
+                        })()}
+                      </TableCell>
+                    )}
+                    {/* Oral (additional HR metric) */}
                     <TableCell className="text-center tabular-nums">
                       {(() => {
                         const v =
-                          c.pipeline_summary?.stage_scores?.written_exam ??
+                          c.pipeline_summary?.stage_scores?.oral_interview ??
                           null;
                         const threshold =
-                          role.pipeline_config?.thresholds?.written_exam ?? 60;
-                        if (v === null)
-                          return (
-                            <span className="text-muted-foreground">—</span>
-                          );
-                        return (
-                          <span
-                            className={
-                              v >= threshold
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : "text-destructive"
-                            }
-                          >
-                            {v.toFixed(1)}%
-                          </span>
-                        );
-                      })()}
-                    </TableCell>
-                    {/* Practical (40%) */}
-                    <TableCell className="text-center tabular-nums">
-                      {(() => {
-                        const v =
-                          c.pipeline_summary?.stage_scores?.practical ?? null;
-                        const threshold =
-                          role.pipeline_config?.thresholds?.practical ?? 70;
+                          role.pipeline_config?.thresholds?.oral_interview ??
+                          60;
                         if (v === null)
                           return (
                             <span className="text-muted-foreground">—</span>
@@ -1117,9 +1164,10 @@ export function RecruitmentPipelineBoard({
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex items-center justify-end gap-1.5">
                         <Button
                           variant="outline"
+                          size="sm"
                           aria-label={`${taskLabel} for ${c.name}`}
                           onClick={() => {
                             if (c.email_summary?.pending) setEmailId(c.id);
@@ -1132,92 +1180,80 @@ export function RecruitmentPipelineBoard({
                           {!c.email_summary?.pending && canStartNext &&
                             !needsException &&
                             !analysing &&
-                            !failed && <ArrowRight />}
+                            !failed && <ArrowRight className="size-3.5" />}
                           {taskLabel}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setOverviewId(c.id)}
-                          aria-label={`View candidate details for ${c.name}`}
-                        >
-                          View
                         </Button>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
                               variant="ghost"
                               size="icon"
+                              className="size-8"
                               aria-label={`Actions for ${c.name}`}
                             >
-                              <MoreHorizontal />
+                              <MoreHorizontal className="size-4" />
                             </Button>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => setEmailId(c.id)}>Candidate emails</DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => setDocumentCandidate(c)}>
-                              Download stage documents
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() => setAnalysisId(c.id)}
-                            >
-                              View CV analysis
+                          <DropdownMenuContent align="end" className="w-56">
+                            <DropdownMenuItem onSelect={() => setOverviewId(c.id)}>
+                              <Eye className="size-4" />
+                              View applicant details
                             </DropdownMenuItem>
                             {current !== "cv_screening" && (
-                              <DropdownMenuItem
-                                onSelect={() => openStage(c.id)}
-                              >
+                              <DropdownMenuItem onSelect={() => openStage(c.id)}>
+                                <ArrowRight className="size-4" />
                                 {current === "management_review"
                                   ? "Review finalist"
                                   : `${c.pipeline_summary?.state === "completed" ? "View" : "Continue"} ${pipelineLabels[current].toLowerCase()}`}
                               </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem
-                              onSelect={() => setStatusId(c.id)}
-                            >
-                              Status &amp; history
+                            <DropdownMenuItem onSelect={() => setEmailId(c.id)}>
+                              <Mail className="size-4" />
+                              Candidate emails
                             </DropdownMenuItem>
-                            {/* Reopen previous stage — visible when the candidate
-                                is active and is past CV screening (there's a
-                                previous stage to return to). */}
-                            {c.pipeline_outcome === "active" &&
-                              current !== "cv_screening" && (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    className="text-amber-600 focus:text-amber-600"
-                                    onSelect={() => {
-                                      setReopenId(c.id);
-                                      setReopenReason("");
-                                      setReopenError("");
-                                    }}
-                                  >
-                                    <RotateCcw />
-                                    Reopen previous stage
-                                  </DropdownMenuItem>
-                                </>
-                              )}
+                            <DropdownMenuItem onSelect={() => setDocumentCandidate(c)}>
+                              <FileText className="size-4" />
+                              Download stage documents
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setStatusId(c.id)}>
+                              <History className="size-4" />
+                              Stage decision &amp; history
+                            </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              disabled={analysing || isRetrying}
-                              onSelect={() => void retryAnalysis(c)}
-                            >
-                              <RotateCw />
-                              {analysing || isRetrying
-                                ? "AI analysis pending"
-                                : failed
-                                  ? "Retry AI analysis"
-                                  : "Reanalyse CV"}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem asChild>
-                              <a
-                                href={`/api/recruitment/candidates/${c.id}/cv`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                Download original CV
-                              </a>
-                            </DropdownMenuItem>
+                            {c.cv_file_path ? (
+                              <>
+                                <DropdownMenuItem onSelect={() => setAnalysisId(c.id)}>
+                                  <Sparkles className="size-4" />
+                                  View CV analysis
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={analysing || isRetrying}
+                                  onSelect={() => void retryAnalysis(c)}
+                                >
+                                  <RotateCw className="size-4" />
+                                  {analysing || isRetrying
+                                    ? "AI analysis pending"
+                                    : failed
+                                      ? "Retry AI analysis"
+                                      : "Reanalyse CV"}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                  <a
+                                    href={`/api/recruitment/candidates/${c.id}/cv`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    <Download className="size-4" />
+                                    Download original CV
+                                  </a>
+                                </DropdownMenuItem>
+                              </>
+                            ) : (
+                              <DropdownMenuItem onSelect={() => setAttachCvCandidate(c)}>
+                                <UploadCloud className="size-4" />
+                                Upload CV
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
@@ -1463,7 +1499,7 @@ export function RecruitmentPipelineBoard({
                     back to{" "}
                     <span className="font-medium">
                       {prevStage
-                        ? pipelineLabels[prevStage]
+                        ? (pipelineLabels[prevStage as keyof typeof pipelineLabels] ?? prevStage)
                         : "the previous stage"}
                     </span>
                     . The stage record will be reset to draft so corrections can
@@ -1522,6 +1558,21 @@ export function RecruitmentPipelineBoard({
             </Dialog>
           );
         })()}
+      <AttachCvDialog
+        candidate={attachCvCandidate}
+        roleId={role.id}
+        open={Boolean(attachCvCandidate)}
+        onOpenChange={(open) => {
+          if (!open) setAttachCvCandidate(null);
+        }}
+      />
+      <BatchPipelineActionDialog
+        roleId={role.id}
+        selectedApplicants={selectedApplicants}
+        open={batchActionOpen}
+        onOpenChange={setBatchActionOpen}
+        onCompleted={() => setSelectedCvs([])}
+      />
     </div>
   );
 }

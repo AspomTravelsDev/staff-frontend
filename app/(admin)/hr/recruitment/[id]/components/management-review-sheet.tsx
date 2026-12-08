@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useConfirmDiscard } from "../../components/confirm-discard-dialog";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -69,10 +70,13 @@ const date = (value: string) =>
 function AssessmentEvidence({ record }: { record: PipelineRecord }) {
   const d = record.definition,
     p = record.payload;
+  const stageKey = record.stage as string;
   const items =
-    record.stage === "oral_interview"
-      ? d.oral_questions.map((q) => ({ id: q.id, label: q.text, max: 5 }))
-      : record.stage === "written_exam"
+    stageKey === "oral_interview"
+      ? (p.oral_score != null || !d.oral_questions?.length
+          ? []
+          : d.oral_questions.map((q) => ({ id: q.id, label: q.text, max: 5 })))
+      : stageKey === "written_exam"
         ? [
             ...d.written_questions.map((q) => ({
               id: q.id,
@@ -81,7 +85,7 @@ function AssessmentEvidence({ record }: { record: PipelineRecord }) {
             })),
             ...d.computer_criteria.map((q) => ({ ...q, max: 5 })),
           ]
-        : record.stage === "practical"
+        : stageKey === "practical"
           ? d.practical_modules.flatMap((m) =>
               m.criteria.map((c) => ({
                 id: c.id,
@@ -252,31 +256,49 @@ export function ManagementReviewContent({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(
-                [
-                  ["oral_interview", 35],
-                  ["written_exam", 25],
-                  ["practical", 40],
-                ] as const
-              ).map(([stage, weight]) => {
-                const r = records.find((r) => r.stage === stage);
-                return (
-                  <TableRow key={stage}>
-                    <TableCell>{pipelineLabels[stage]}</TableCell>
-                    <TableCell>
-                      {r?.state === "completed"
-                        ? score(r.results?.score_100)
-                        : "Not scored"}
-                    </TableCell>
-                    <TableCell>
-                      {r?.results?.threshold == null
-                        ? "—"
-                        : `${r.results.threshold}%`}
-                    </TableCell>
-                    <TableCell>{weight}%</TableCell>
-                  </TableRow>
+              {(() => {
+                const def = records.find((r) => r.definition)?.definition;
+                const hasPractical = Boolean(
+                  def?.include_practical ||
+                    def?.weights?.practical ||
+                    records.some((r) => r.stage === "practical"),
                 );
-              })}
+                const onlineWeight =
+                  def?.weights?.interview_test ??
+                  (hasPractical ? 60 : 100);
+                const practicalWeight =
+                  def?.weights?.practical ?? 40;
+                const rows: Array<
+                  ["interview_test" | "practical" | "oral_interview", string]
+                > = [
+                  ["interview_test", `${onlineWeight}%`],
+                  ...(hasPractical
+                    ? ([["practical", `${practicalWeight}%`]] as Array<
+                        ["practical", string]
+                      >)
+                    : []),
+                  ["oral_interview", "Additional HR metric"],
+                ];
+                return rows.map(([stage, weightLabel]) => {
+                  const r = records.find((r) => r.stage === stage);
+                  return (
+                    <TableRow key={stage}>
+                      <TableCell>{pipelineLabels[stage]}</TableCell>
+                      <TableCell>
+                        {r?.state === "completed"
+                          ? score(r.results?.score_100)
+                          : "Not scored"}
+                      </TableCell>
+                      <TableCell>
+                        {r?.results?.threshold == null
+                          ? "—"
+                          : `${r.results.threshold}%`}
+                      </TableCell>
+                      <TableCell>{weightLabel}</TableCell>
+                    </TableRow>
+                  );
+                });
+              })()}
             </TableBody>
           </Table>
           <p className="text-xs text-muted-foreground">
@@ -436,6 +458,7 @@ export function ManagementReviewSheet({
     [reason, setReason] = useState(""),
     [followUp, setFollowUp] = useState("");
   const inFlight = useRef(false);
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
   const [version, setVersion] = useState<number | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
@@ -454,13 +477,14 @@ export function ManagementReviewSheet({
       cancelled = true;
     };
   }, [candidateId, reload, version]);
-  function close() {
+  async function close() {
+    if (busy) return;
     if (
-      !busy &&
-      ((!decision && !reason) ||
-        window.confirm("Close without recording this management decision?"))
-    )
+      (!decision && !reason) ||
+      (await confirmDiscard("Close without recording this management decision?"))
+    ) {
       onClose();
+    }
   }
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -497,10 +521,11 @@ export function ManagementReviewSheet({
     }
   }
   return (
+    <>
     <Sheet
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) void close();
       }}
     >
       <SheetContent className="w-full gap-3 overflow-y-auto sm:max-w-3xl">
@@ -656,11 +681,13 @@ export function ManagementReviewSheet({
               )}
             </>
           )}
-          <Button variant="outline" disabled={busy} onClick={close}>
+          <Button variant="outline" disabled={busy} onClick={() => void close()}>
             Close
           </Button>
         </div>
       </SheetContent>
     </Sheet>
+    {discardDialog}
+    </>
   );
 }

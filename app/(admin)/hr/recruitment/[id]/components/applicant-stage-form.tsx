@@ -13,14 +13,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CandidateInterviewTestPanel } from "./candidate-interview-test-panel";
+import { useConfirmDiscard } from "../../components/confirm-discard-dialog";
 import { PipelineDisclosure } from "../../components/pipeline-disclosure";
 import {
   getRecruitmentPipeline,
   saveRecruitmentStage,
 } from "@/lib/api/recruitment-pipeline";
 import {
+  activePipelineStages,
   pipelineLabels,
-  pipelineStages,
   type PipelineContext,
   type PipelinePayload,
 } from "@/lib/types/recruitment-pipeline";
@@ -48,7 +50,8 @@ export function ApplicantStageForm({
 }) {
   const [context, setContext] = useState(initial);
   const stage = viewStage ?? context.candidate.pipeline_stage!;
-  const nextStage = pipelineStages[pipelineStages.indexOf(stage) + 1];
+  const stagesForRole = activePipelineStages(context.role.pipeline_config);
+  const nextStage = stagesForRole[stagesForRole.indexOf(stage) + 1];
   const initialPayload = initial.records.find((r) => r.stage === stage)
     ?.payload ?? { grades: {}, notes: "" };
   const [payload, setPayload] = useState<PipelinePayload>(initialPayload);
@@ -58,6 +61,7 @@ export function ApplicantStageForm({
     [saveState, setSaveState] = useState("Saved");
   const callbacks = useRef({ onUpdate, onComplete, onDiscard });
   const errorTarget = useRef<HTMLDivElement | null>(null);
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
   useEffect(() => {
     if (error) {
       errorTarget.current?.focus();
@@ -185,7 +189,7 @@ export function ApplicantStageForm({
           stage,
           payload: q.payload,
           complete: true,
-          advance: stage !== "oral_interview" && stage !== "management_review",
+          advance: stage !== "management_review",
         },
       );
       if (result.success) {
@@ -197,9 +201,7 @@ export function ApplicantStageForm({
       }
     } catch {
       setError(
-        stage === "oral_interview"
-          ? "The oral interview could not be completed. Your draft is retained. Please retry."
-          : "The applicant could not be moved. Your draft is retained. Please retry.",
+        "The applicant could not be moved. Your draft is retained. Please retry.",
       );
     } finally {
       setBusy(false);
@@ -218,7 +220,7 @@ export function ApplicantStageForm({
   async function reload() {
     if (
       queue.current.saved !== queue.current.version &&
-      !window.confirm("Reload the saved draft and discard unsaved edits?")
+      !(await confirmDiscard("Reload the saved draft and discard unsaved edits?", { confirmLabel: "Reload" }))
     )
       return;
     setBusy(true);
@@ -315,9 +317,7 @@ export function ApplicantStageForm({
           {record?.state === "completed"
             ? "Completed"
             : editable
-              ? stage === "oral_interview"
-                ? `${definition.oral_questions.filter((question) => payload.grades?.[question.id] != null).length}/${definition.oral_questions.length} answers scored · saves automatically`
-                : "Draft · changes save automatically"
+              ? "Draft · changes save automatically"
               : `Read only · ${context.candidate.pipeline_outcome}`}
         </span>
         <span role="status">{saving ? "Saving…" : saveState}</span>
@@ -330,29 +330,6 @@ export function ApplicantStageForm({
           className="space-y-2 text-xs"
         >
           <p className="text-destructive">{error}</p>
-          {stage === "oral_interview" &&
-            definition.oral_questions.some(
-              (question) => payload.grades?.[question.id] == null,
-            ) && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  const question = definition.oral_questions.find(
-                    (question) => payload.grades?.[question.id] == null,
-                  );
-                  if (question) {
-                    const target = document.getElementById(
-                      `question-${question.id}`,
-                    );
-                    target?.focus();
-                    target?.scrollIntoView({ block: "center" });
-                  }
-                }}
-              >
-                Score remaining answers
-              </Button>
-            )}
           {queue.current.blocked && (
             <div className="flex flex-wrap gap-2">
               <Button
@@ -380,8 +357,9 @@ export function ApplicantStageForm({
                   variant="destructive"
                   disabled={busy || saving}
                   onClick={() => {
-                    if (window.confirm("Discard the unsaved edits and close?"))
-                      callbacks.current.onDiscard();
+                    void confirmDiscard("Discard the unsaved edits and close?").then((ok) => {
+                      if (ok) callbacks.current.onDiscard();
+                    });
                   }}
                 >
                   Discard unsaved edits
@@ -481,129 +459,76 @@ export function ApplicantStageForm({
           )}
         </>
       )}
-      {stage === "oral_interview" && (
-        <>
-          <p className="text-xs text-muted-foreground">
-            Ask, listen and score each answer. Notes are optional.
-          </p>
-          <PipelineDisclosure title="Scoring reference">
-            <p className="text-xs text-muted-foreground">
-              1 weak · 2 developing · 3 competent · 4 strong · 5 excellent.
-              Score evidence and sound judgment. Follow-ups carry no extra
-              points.
-            </p>
-          </PipelineDisclosure>
-          <div className="divide-y">
-            {definition.oral_questions.map((question, index) => (
-              <section key={question.id} className="space-y-2 py-3">
-                <h3
-                  id={`question-${question.id}`}
-                  tabIndex={-1}
-                  className="text-sm font-medium leading-relaxed"
-                >
-                  {index + 1}. {question.text}
-                </h3>
-                <RadioGroup
-                  disabled={disabled}
-                  aria-labelledby={`question-${question.id}`}
-                  value={payload.grades?.[question.id]?.toString() ?? ""}
-                  onValueChange={(value) => grade(question.id, Number(value))}
-                  className="flex w-fit gap-1.5"
-                >
-                  {[1, 2, 3, 4, 5].map((value) => (
-                    <div key={value} className="relative">
-                      <RadioGroupItem
-                        id={`score-${question.id}-${value}`}
-                        value={String(value)}
-                        aria-label={`${value} out of 5`}
-                        className="peer absolute inset-0 z-10 size-full rounded-md opacity-0 after:inset-0 disabled:opacity-0"
-                      />
-                      <Label
-                        htmlFor={`score-${question.id}-${value}`}
-                        className="flex size-8 cursor-pointer items-center justify-center rounded-md border text-xs peer-aria-checked:border-primary peer-aria-checked:bg-primary peer-aria-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-default peer-disabled:opacity-50 hover:bg-muted"
-                      >
-                        {value}
-                      </Label>
-                    </div>
-                  ))}
-                </RadioGroup>
-                {(question.anchors || question.follow_ups?.length > 0) && (
-                  <PipelineDisclosure title="Guidance and follow-ups">
-                    <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
-                      {Object.entries(question.anchors ?? {}).map(
-                        ([score, text]) => (
-                          <p key={score}>
-                            {score}/5: {text}
-                          </p>
-                        ),
-                      )}
-                      {question.follow_ups?.map((text, i) => (
-                        <p key={i}>{text}</p>
-                      ))}
-                    </div>
-                  </PipelineDisclosure>
-                )}
-              </section>
-            ))}
-          </div>
-        </>
-      )}
-      {stage === "written_exam" && (
-        <>
-          <p className="text-xs text-muted-foreground">
-            Review the Word document, then enter each mark.
-          </p>
-          <section>
-            <h3 className="text-xs font-medium">Written answers · 60%</h3>
-            <div className="divide-y">
-              {definition.written_questions.map((question, index) => (
-                <div key={question.id} className="py-1">
-                  <PipelineDisclosure
-                    title={
-                      <span className="font-medium text-foreground">
-                        {index < 3
-                          ? `General question ${index + 1}`
-                          : `Role question ${index - 2}`}
-                      </span>
-                    }
-                    suffix={mark(question.id, `Question ${index + 1}`)}
-                  >
-                    <p className="text-xs leading-relaxed">{question.text}</p>
-                    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                      {question.guide}
-                    </p>
-                  </PipelineDisclosure>
-                </div>
-              ))}
-            </div>
-          </section>
-          <section>
-            <h3 className="text-xs font-medium">Computer skills · 40%</h3>
-            {criterionRows(definition.computer_criteria)}
-          </section>
-        </>
-      )}
       {stage === "practical" && (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Use any practical exercise suited to the role, then record your score.
+            Record the practical assessment score for this applicant (0–100).
           </p>
           <div className="space-y-1.5">
-            <Label htmlFor="practical-score">Practical score (out of 10)</Label>
+            <Label htmlFor="practical-score">Practical score (0–100)</Label>
             <Input
               id="practical-score"
               type="number"
               min={0}
-              max={10}
-              step={0.1}
+              max={100}
+              step={1}
               required
               disabled={disabled}
               className="max-w-40"
-              value={payload.practical_score !== undefined ? payload.practical_score ?? "" : record?.results?.score_100 != null ? record.results.score_100 / 10 : ""}
-              onChange={(event) => field("practical_score", event.target.value === "" ? null : Number(event.target.value))}
+              value={
+                payload.practical_score !== undefined
+                  ? payload.practical_score ?? ""
+                  : record?.results?.score_100 ?? ""
+              }
+              onChange={(event) =>
+                field(
+                  "practical_score",
+                  event.target.value === "" ? null : Number(event.target.value),
+                )
+              }
             />
           </div>
         </div>
+      )}
+      {stage === "oral_interview" && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Record one overall oral interview score as an additional HR metric after the online interview test.
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="oral-score">Oral interview score (0–100)</Label>
+            <Input
+              id="oral-score"
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              required
+              disabled={disabled}
+              className="max-w-40"
+              value={
+                payload.oral_score !== undefined
+                  ? payload.oral_score ?? ""
+                  : record?.results?.score_100 ?? ""
+              }
+              onChange={(event) =>
+                field(
+                  "oral_score",
+                  event.target.value === "" ? null : Number(event.target.value),
+                )
+              }
+            />
+          </div>
+        </div>
+      )}
+      {stage === "interview_test" && (
+        <CandidateInterviewTestPanel
+          candidate={context.candidate}
+          defaultDepartment={context.role.department}
+          onGraded={() => {
+            onUpdate(context);
+          }}
+        />
       )}
       {stage === "management_review" && (
         <>
@@ -616,7 +541,7 @@ export function ApplicantStageForm({
           <dl className="divide-y text-xs">
             {context.records
               .filter((r) =>
-                ["oral_interview", "written_exam", "practical"].includes(
+                ["interview_test", "practical", "oral_interview", "written_exam"].includes(
                   r.stage,
                 ),
               )
@@ -755,7 +680,7 @@ export function ApplicantStageForm({
             {closing ? "Saving…" : "Close"}
           </Button>
         )}
-        {onReject && stage === context.candidate.pipeline_stage && context.candidate.pipeline_outcome === "active" && ["call_screening", "oral_interview", "written_exam", "practical"].includes(stage) && (
+        {onReject && stage === context.candidate.pipeline_stage && context.candidate.pipeline_outcome === "active" && ["call_screening", "interview_test", "practical", "oral_interview"].includes(stage) && (
           <Button type="button" variant="destructive" disabled={busy || saving || closing} onClick={() => void reject()}>
             Reject &amp; review email
           </Button>
@@ -766,12 +691,11 @@ export function ApplicantStageForm({
               ? "Saving…"
               : stage === "management_review"
                 ? "Submit for management review"
-                : stage === "oral_interview"
-                  ? "Complete oral interview"
-                  : `Move to ${nextStage === "management_review" ? "management review" : pipelineLabels[nextStage]?.toLowerCase()}`}
+                : `Move to ${nextStage === "management_review" ? "management review" : pipelineLabels[nextStage]?.toLowerCase()}`}
           </Button>
         )}
       </div>
+      {discardDialog}
     </form>
   );
 }

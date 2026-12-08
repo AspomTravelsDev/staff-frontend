@@ -214,3 +214,37 @@ export async function generateRecruitmentOfferDocuments(
     throw error;
   }
 }
+
+export type BatchDecisionResult = {
+  results: Array<{
+    candidate_id: string;
+    name: string;
+    status: "succeeded" | "failed";
+    error: string | null;
+  }>;
+  succeeded: number;
+  failed: number;
+};
+
+export async function batchDecideRecruitmentStages(
+  roleId: string,
+  input: {
+    candidate_ids: string[];
+    action: "advance" | "hold" | "reject" | "resume" | "skip";
+    reason?: string;
+    follow_up_date?: string;
+  },
+) {
+  const response = await api.post<{ data: BatchDecisionResult }>(
+    `/api/recruitment/roles/${roleId}/candidates/batch-decision`,
+    input,
+  );
+  if (!response.success) {
+    return {
+      success: false as const,
+      error: response.error?.error || "Batch action failed.",
+    };
+  }
+  revalidatePath(`/hr/recruitment/${roleId}`);
+  return { success: true as const, data: response.data.data };
+}

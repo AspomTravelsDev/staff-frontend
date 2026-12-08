@@ -7,9 +7,9 @@ import type {
 export const pipelineStages = [
   "cv_screening",
   "call_screening",
-  "oral_interview",
-  "written_exam",
+  "interview_test",
   "practical",
+  "oral_interview",
   "management_review",
   "offer_preparation",
 ] as const;
@@ -17,26 +17,39 @@ export type PipelineStage = (typeof pipelineStages)[number];
 export const pipelineLabels: Record<PipelineStage, string> = {
   cv_screening: "CV screening",
   call_screening: "Call screening",
+  interview_test: "Online interview test",
+  practical: "Practical test",
   oral_interview: "Oral interview",
-  written_exam: "Written exam",
-  practical: "Practical exercise",
   management_review: "Ready for management review",
   offer_preparation: "Offer & onboarding",
 };
+export function activePipelineStages(
+  config?: { include_practical?: boolean; weights?: { practical?: number } } | null,
+): PipelineStage[] {
+  const hasPractical = Boolean(config?.include_practical || config?.weights?.practical);
+  return pipelineStages.filter((s) => s !== "practical" || hasPractical);
+}
 export interface PipelineSettings {
   track: string;
+  include_practical?: boolean;
   custom_questions: string[];
   thresholds: {
-    oral_interview: number;
-    written_exam: number;
-    practical: number;
+    oral_interview?: number;
+    interview_test?: number;
+    written_exam?: number;
+    practical?: number;
   };
   statuses?: Partial<Record<PipelineStage, string[]>>;
 }
 export interface PipelineDefinition extends PipelineSettings {
   version: string;
   track_name: string;
-  weights: { oral_interview: number; written_exam: number; practical: number };
+  weights: {
+    oral_interview?: number;
+    interview_test?: number;
+    written_exam?: number;
+    practical?: number;
+  };
   statuses: Record<PipelineStage, string[]>;
   oral_questions: AssessmentQuestion[];
   written_questions: { id: string; text: string; guide: string }[];
@@ -45,7 +58,15 @@ export interface PipelineDefinition extends PipelineSettings {
   graduate: boolean;
 }
 export interface PipelinePayload {
+  interview_test_session_id?: string;
+  department?: string;
+  mcq_score?: number | null;
+  mcq_max_score?: number | null;
+  written_score?: number | null;
+  written_max_score?: number | null;
+  grader_notes?: string | null;
   practical_score?: number | null;
+  oral_score?: number | null;
   manual_review?: boolean;
   review_note?: string;
   grades?: Record<string, number | null>;

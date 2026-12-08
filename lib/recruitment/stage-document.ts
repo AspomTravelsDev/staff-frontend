@@ -34,7 +34,7 @@ export function buildFinalRubric(context: PipelineContext, mode: "worksheet" | "
   const value = (label: string, val: unknown) => `${label}: ${val == null || val === "" ? report ? "Not recorded" : "____________________________" : String(val)}`;
   add("Reviewer", [value("Name", rubric?.reviewer_info?.name), value("Designation", rubric?.reviewer_info?.designation), value("Date", rubric?.reviewer_info?.date)]);
   add("Stage assessment rubric", ["Stage scores are the saved assessment results. Competency marks below are a separate interview rubric and do not replace the pipeline score.",
-    ...(["cv_screening", "call_screening", "oral_interview", "written_exam", "practical"] as const).map(stage => {
+    ...(["cv_screening", "call_screening", "interview_test", ...(context.role.pipeline_config?.include_practical || context.role.pipeline_config?.weights?.practical ? (["practical"] as const) : []), "oral_interview"] as const).map(stage => {
       const record = context.records.find(item => item.stage === stage);
       if (!report) return `${labels[stage]}: ____________________________`;
       const score = stage === "cv_screening" ? context.candidate.ai_score : record?.results?.score_100;
@@ -66,16 +66,16 @@ export function buildFinalRubric(context: PipelineContext, mode: "worksheet" | "
 
 const labels: Record<PipelineStage, string> = {
   cv_screening: "CV screening", call_screening: "Call screening", oral_interview: "Oral interview",
-  written_exam: "Written exam", practical: "Practical exercise", management_review: "Management review", offer_preparation: "Offer & onboarding",
+  interview_test: "Online interview test", practical: "Practical test", management_review: "Management review", offer_preparation: "Offer & onboarding",
 };
 
 /** Candidate papers deliberately omit all saved answers, grades and assessor guidance. */
 export function buildStageDocument(context: PipelineContext, stage: PipelineStage, mode: StageDocumentMode): StageDocument {
-  if (mode === "candidate" && stage !== "written_exam") throw new Error("Candidate papers are available for the written exam only.");
+  if (mode === "candidate") throw new Error("Candidate papers are not available for this stage.");
   const record = context.records.find(item => item.stage === stage);
   const definition = record?.definition ?? context.role.pipeline_config ?? context.definition;
   const report = mode === "report";
-  const candidatePaper = mode === "candidate";
+  const candidatePaper = false;
   const payload = report ? record?.payload ?? {} : {};
   const sections: StageDocumentSection[] = [];
   const add = (title: string, lines: string[], writingSpace = false) => sections.push({ title, lines, writingSpace });
@@ -97,17 +97,20 @@ export function buildStageDocument(context: PipelineContext, stage: PipelineStag
       value("NYSC status", payload.nysc_status), value("Accommodation", payload.accommodation), value("Notice period / availability", payload.notice_period),
       value("Compatibility", payload.compatibility), value("Interview date and time", payload.scheduled_at), value("Interview mode", payload.interview_mode),
     ], !report);
-  } else if (stage === "oral_interview") {
-    add("Scoring instructions", ["Score each answer from 1 to 5. Use the notes section to record interview evidence."]);
-    questions(definition.oral_questions, 5);
-  } else if (stage === "written_exam") {
-    add(candidatePaper ? "Candidate instructions" : "HR marking instructions", [candidatePaper ? "Answer each question. Use additional sheets where necessary. Complete the computer exercise as instructed by HR." : "Score written answers and computer skills from 0 to 5. Written answers contribute 60%; computer skills contribute 40% of this stage."]);
-    questions(definition.written_questions, 5);
-    add("Computer skills", candidatePaper ? ["HR will provide the computer exercise instructions separately."] : definition.computer_criteria.flatMap(item => [value(`${item.label} / 5`, payload.grades?.[item.id]), ...(item.guide ? [`Assessor guide: ${item.guide}`] : [])]), !report);
   } else if (stage === "practical") {
-    add("HR-selected practical exercise", ["HR selects the practical exercise appropriate to the role. No preset questions are required.", value("Practical score / 10", report ? payload.practical_score ?? (record?.results.score_100 != null ? record.results.score_100 / 10 : null) : null)], !report);
+    add("Practical test", [value("Practical score / 100", report ? payload.practical_score ?? record?.results.score_100 : null)], !report);
+  } else if (stage === "oral_interview") {
+    add("Oral interview (additional HR metric)", [value("Oral interview score / 100", report ? payload.oral_score ?? record?.results.score_100 : null)], !report);
+  } else if (stage === "interview_test") {
+    add("Online interview test", [
+      value("Department", payload.department),
+      value("Section 1 (MCQs)", payload.mcq_score != null && payload.mcq_max_score != null ? `${payload.mcq_score} / ${payload.mcq_max_score}` : null),
+      value("Section 2 (Written)", payload.written_score != null && payload.written_max_score != null ? `${payload.written_score} / ${payload.written_max_score}` : null),
+      value("Overall score / 100", report ? record?.results.score_100 : null),
+      value("Grader notes", payload.grader_notes),
+    ], !report);
   } else if (stage === "management_review") {
-    add("Assessment summary", [value("Combined score / 100", report ? context.final_score : null), ...context.records.filter(item => ["oral_interview", "written_exam", "practical"].includes(item.stage)).map(item => report ? `${labels[item.stage]}: ${item.state}; ${item.results.score_100 == null ? "Not scored" : `${item.results.score_100}/100`}` : `${labels[item.stage]}: ____________________________`)]);
+    add("Assessment summary", [value("Combined score / 100", report ? context.final_score : null), ...context.records.filter(item => ["interview_test", "oral_interview"].includes(item.stage)).map(item => report ? `${labels[item.stage]}: ${item.state}; ${item.results.score_100 == null ? "Not scored" : `${item.results.score_100}/100`}` : `${labels[item.stage]}: ____________________________`)]);
     if (report) for (const item of context.records.filter(item => item.stage !== "management_review")) add(labels[item.stage], [value("Stage state", item.state), value("Notes", item.payload.notes), value("Exception note", item.payload.advancement_note)]);
     add("HR recommendation", [value("Recommendation", payload.recommendation), value("Strengths", payload.strengths), value("Concerns", payload.concerns)], !report);
     if (report) add("Recorded management decisions", context.events.filter(item => item.event.startsWith("management_")).map(item => `${item.created_at}: ${item.event.replace("management_", "")} by ${item.actor.name}${item.reason ? ` - ${item.reason}` : ""}`).concat("Current saved record; this download is not an immutable management submission."));

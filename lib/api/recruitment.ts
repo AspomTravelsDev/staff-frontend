@@ -54,6 +54,8 @@ export async function createRecruitmentRole(data: {
   return { success: true, data: response.data.data };
 }
 
+
+
 export async function updateRecruitmentRole(
   id: string,
   data: Partial<{
@@ -74,6 +76,8 @@ export async function updateRecruitmentRole(
   revalidatePath("/hr/recruitment");
   return { success: true, data: response.data.data };
 }
+
+
 
 export async function deleteRecruitmentRole(id: string): Promise<RecruitmentActionResult<void>> {
   const response = await api.delete(`/api/recruitment/roles/${id}`);
@@ -128,6 +132,40 @@ export async function uploadCandidateCv(
   return { success: true, data: response.data.data };
 }
 
+
+
+export async function createManualCandidate(
+  roleId: string,
+  data: {
+    name: string;
+    email: string;
+    phone?: string;
+    notes?: string;
+    allow_duplicate?: boolean;
+  }
+): Promise<RecruitmentActionResult<RecruitmentCandidate>> {
+  const response = await api.post<{ data: RecruitmentCandidate }>(
+    `/api/recruitment/roles/${roleId}/candidates`,
+    data
+  );
+  if (!response.success) {
+    console.error("[Recruitment manual candidate creation failed]", {
+      roleId,
+      code: response.error.code,
+    });
+    return {
+      success: false,
+      error: response.error?.error || "Failed to add applicant",
+      errorCode: response.error.code,
+    };
+  }
+  revalidatePath(`/hr/recruitment/${roleId}`);
+  revalidatePath("/hr/recruitment");
+  return { success: true, data: response.data.data };
+}
+
+
+
 export type BatchAnalyzeItemResult = {
   candidate_id: string;
   status: "completed" | "failed" | "busy";
@@ -173,6 +211,8 @@ export async function batchAnalyzeCandidates(
   return { success: true, data: response.data.data };
 }
 
+
+
 export async function prepareCandidateInterview(candidateId: string) {
   const response = await api.post<{ data: import("@/lib/types/recruitment").InterviewPreparation }>(`/api/recruitment/candidates/${candidateId}/interview-preparation`);
   if (!response.success) return { success: false as const, error: response.error.error };
@@ -197,6 +237,8 @@ export async function updateCandidateStatus(
   return { success: true, data: response.data.data };
 }
 
+
+
 export async function onboardCandidateAction(
   candidateId: string,
   roleId: string,
@@ -214,6 +256,8 @@ export async function onboardCandidateAction(
   return { success: true, data: response.data.data };
 }
 
+
+
 export async function saveCandidateRubricAction(
   candidateId: string,
   roleId: string,
@@ -229,6 +273,8 @@ export async function saveCandidateRubricAction(
   revalidatePath(`/hr/recruitment/${roleId}`);
   return { success: true, data: response.data.data };
 }
+
+
 
 export async function analyzeInterviewAction(
   candidateId: string,
@@ -246,3 +292,26 @@ export async function analyzeInterviewAction(
   return { success: true, data: response.data.data };
 }
 
+
+
+
+export async function attachCandidateCv(
+  candidateId: string,
+  roleId: string,
+  formData: FormData
+): Promise<RecruitmentActionResult<RecruitmentCandidate>> {
+  const response = await api.post<{ data: RecruitmentCandidate }>(
+    `/api/recruitment/candidates/${candidateId}/cv`,
+    formData
+  );
+  if (!response.success) {
+    return {
+      success: false,
+      error: response.error?.error || "Failed to attach CV",
+      errorCode: response.error.code,
+    };
+  }
+  revalidatePath(`/hr/recruitment/${roleId}`);
+  revalidatePath("/hr/recruitment");
+  return { success: true, data: response.data.data };
+}

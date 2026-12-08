@@ -25,6 +25,7 @@ import {
   previewRecruitmentEmail,
   visibleEmailFields,
 } from "@/lib/recruitment/email-template";
+import { useConfirmDiscard } from "../../components/confirm-discard-dialog";
 import type {
   RecruitmentEmailInput,
   RecruitmentEmailRecord,
@@ -236,12 +237,15 @@ export function CandidateEmailsDialog({
     }
   }
 
-  function close() {
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
+  async function close() {
     if (inFlight.current) return;
     if (needsReload) {
       if (
         !dirty ||
-        window.confirm("Close without saving these edits? The saved email remains available from Candidate emails.")
+        (await confirmDiscard(
+          "Close without saving these edits? The saved email remains available from Candidate emails.",
+        ))
       ) {
         onClose();
       }
@@ -254,7 +258,11 @@ export function CandidateEmailsDialog({
   async function reload() {
     if (
       inFlight.current ||
-      (dirty && !window.confirm("Load the saved email and discard these unsaved edits?"))
+      (dirty &&
+        !(await confirmDiscard(
+          "Load the saved email and discard these unsaved edits?",
+          { confirmLabel: "Reload" },
+        )))
     ) {
       return;
     }
@@ -276,7 +284,8 @@ export function CandidateEmailsDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
+    <>
+    <Dialog open onOpenChange={(open) => { if (!open) void close(); }}>
       <DialogContent
         className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
         onInteractOutside={(event) => {
@@ -548,11 +557,13 @@ export function CandidateEmailsDialog({
         )}
 
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={close}>
+          <Button variant="outline" disabled={busy} onClick={() => void close()}>
             {dirty && !needsReload ? "Save and close" : "Close"}
           </Button>
         </div>
       </DialogContent>
     </Dialog>
+    {discardDialog}
+    </>
   );
 }

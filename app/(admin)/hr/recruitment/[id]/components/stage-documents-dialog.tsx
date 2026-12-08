@@ -13,6 +13,7 @@ import { pipelineLabels, pipelineStages, type PipelineContext, type PipelineStag
 import type { RecruitmentCandidate } from "@/lib/types/recruitment";
 import type { RecruitmentFinalReview } from "@/lib/types/recruitment-final-review";
 import { buildStageDocument, buildFinalRubric, hasStageReport, hasFinalRubric, type StageDocumentMode } from "@/lib/recruitment/stage-document";
+import { useConfirmDiscard } from "../../components/confirm-discard-dialog";
 
 type DocumentTarget = PipelineStage | "rubric";
 
@@ -21,6 +22,7 @@ export function StageDocumentsDialog({ candidate, onClose, initialContext, initi
   const [review, setReview] = useState<RecruitmentFinalReview | null>(initialReview ?? null);
   const [comments, setComments] = useState(initialReview?.hr_comments ?? "");
   const [busy, setBusy] = useState<string | null>(null);
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const inFlight = useRef(false);
@@ -41,8 +43,9 @@ export function StageDocumentsDialog({ candidate, onClose, initialContext, initi
       }).catch(() => { if (!cancelled) setError("Documents could not be loaded. Please retry."); });
     return () => { cancelled = true; };
   }, [candidate.id, reload]);
-  function close() {
-    if (!busy && (!dirty || window.confirm("Close without saving HR comments?"))) onClose();
+  async function close() {
+    if (busy) return;
+    if (!dirty || (await confirmDiscard("Close without saving HR comments?"))) onClose();
   }
   async function download(target: DocumentTarget, mode: StageDocumentMode) {
     if (inFlight.current || (target === "rubric" && mode === "report" && dirty)) return;
@@ -95,7 +98,8 @@ export function StageDocumentsDialog({ candidate, onClose, initialContext, initi
       {busy === key ? "Preparing…" : label}
     </Button>;
   }
-  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+  return <>
+  <Dialog open onOpenChange={open => { if (!open) void close(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
       <DialogHeader>
         <DialogTitle>Recruitment documents · {candidate.name}</DialogTitle>
@@ -115,8 +119,7 @@ export function StageDocumentsDialog({ candidate, onClose, initialContext, initi
                 <p className="text-xs text-muted-foreground">{available ? record?.state === "draft" ? "Saved draft · incomplete" : "Latest saved evidence" : "No saved assessment yet"}</p>
               </div>
               <div className="space-y-2">
-                {action(stage, "worksheet", stage === "written_exam" ? "HR marking guide" : "HR worksheet")}
-                {stage === "written_exam" && action(stage, "candidate", "Candidate question paper")}
+                {action(stage, "worksheet", "HR worksheet")}
               </div>
             </div>
           </section>;
@@ -154,9 +157,11 @@ export function StageDocumentsDialog({ candidate, onClose, initialContext, initi
       </section>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" disabled={busy !== null} onClick={() => { if (!dirty || window.confirm("Reload and discard unsaved HR comments?")) { setContext(null); setReview(null); setReload(value => value + 1); } }}>Reload documents</Button>
-        <Button type="button" variant="outline" disabled={busy !== null} onClick={close}>Done</Button>
+        <Button type="button" variant="outline" disabled={busy !== null} onClick={() => { void (async () => { if (!dirty || (await confirmDiscard("Reload and discard unsaved HR comments?", { confirmLabel: "Reload" }))) { setContext(null); setReview(null); setReload(value => value + 1); } })(); }}>Reload documents</Button>
+        <Button type="button" variant="outline" disabled={busy !== null} onClick={() => void close()}>Done</Button>
       </div>
     </DialogContent>
-  </Dialog>;
+  </Dialog>
+  {discardDialog}
+  </>;
 }

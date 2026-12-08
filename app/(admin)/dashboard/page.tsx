@@ -39,6 +39,12 @@ import { LatePermissionRequestModal } from "@/components/late-permission-request
 
 import { getAllAwards, getMyAwards } from "@/lib/api/awards";
 import { getAttendanceStatusInfo } from "@/lib/utils/attendance";
+import {
+  approvedLeavePayStatus,
+  employmentBoundaryStatus,
+  isNyscCdsDay,
+  type ExportEmployee,
+} from "@/lib/export-confirmation";
 import { getInitials } from "@/lib/utils";
 import { toProxiedImageUrl } from "@/lib/utils/image-url";
 import { getRolesMetadataContract } from "@/lib/auth/roles-metadata";
@@ -170,6 +176,17 @@ export default async function Page() {
     const history = clockInResponse.data.data;
     totalAttendance = history.length;
     hasFlaggedProxy = history.some((r) => r.is_flagged_proxy);
+    const currentEmployee: ExportEmployee | null = user
+      ? {
+          id: user.id,
+          name: user.name,
+          joinDate: user.date_joined,
+          exitDate: user.exit_date,
+          exit_type: user.exit_type,
+          contract_type: user.contract_type,
+          cds_day: user.cds_day,
+        }
+      : null;
     const workingDaysThisMonth: Date[] = [];
     const currentDate = new Date(now);
 
@@ -192,18 +209,46 @@ export default async function Page() {
 
       const isApprovedWfh = approvedWfhRequests.some((request: {status: string; start_date: string; end_date: string}) => request.status === "approved" && dayStr >= request.start_date && dayStr <= request.end_date);
       const isApprovedLeave = leaveRequests.some((request) => request.status.toLowerCase() === "approved" && dayStr >= request.startDate && dayStr < request.endDate);
-      if (isApprovedLeave) return "leave" as AttendanceStatus;
+      if (isApprovedLeave) {
+        const leavePay = currentEmployee
+          ? approvedLeavePayStatus(currentEmployee, leaveRequests, dayStr)
+          : null;
+        if (leavePay === "Paid leave") return "paid-leave" as AttendanceStatus;
+        if (leavePay === "Unpaid leave") return "unpaid-leave" as AttendanceStatus;
+        return "leave" as AttendanceStatus;
+      }
       if (isApprovedWfh) return "work-from-home" as AttendanceStatus;
 
       if (!record) {
+        if (currentEmployee && employmentBoundaryStatus(currentEmployee, dayStr) === "Not Joined") {
+          return "not-joined" as AttendanceStatus;
+        }
+        if (currentEmployee && isNyscCdsDay(currentEmployee, dayStr)) {
+          return "cds" as AttendanceStatus;
+        }
         return "absent" as AttendanceStatus;
       }
 
       const { status } = getAttendanceStatusInfo(record);
+      if (status === "proxy") return "flagged";
       if (record.is_half_day) return "half-day" as AttendanceStatus;
-      return status === "proxy" ? "flagged" : status;
+      if (record.is_late_clock_out && status === "on-time") {
+        return "late-clock-out" as AttendanceStatus;
+      }
+      return status;
     });
-    totalAttendance = attendanceStatuses.filter((status) => !["absent", "placeholder", "leave"].includes(status)).length;
+    totalAttendance = attendanceStatuses.filter(
+      (status) =>
+        ![
+          "absent",
+          "placeholder",
+          "leave",
+          "paid-leave",
+          "unpaid-leave",
+          "cds",
+          "not-joined",
+        ].includes(status),
+    ).length;
   }
 
   const spotlightAwards = allAwards
@@ -257,7 +302,7 @@ export default async function Page() {
                 new Date(now.getFullYear(), now.getMonth(), i + 1).getDay(),
               ).filter((day) => day !== 0 && day !== 6).length
             }`}
-            footer={<AttendanceStatusBlocks statuses={attendanceStatuses} showLegend />}
+            footer={<AttendanceStatusBlocks statuses={attendanceStatuses} />}
             variant="dashboard"
             cardColor={hasFlaggedProxy ? "red" : "blue"}
           />
