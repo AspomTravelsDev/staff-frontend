@@ -21,13 +21,17 @@ export function PerformanceTable({ results }: { results: PerformanceResult[] }) 
               {formatPerformanceMonth(result.month)}
             </p>
             <p className="text-sm font-medium tabular-nums">
-              {result.type === "appraisal"
-                ? `Total ${result.total_score ?? "—"} / ${result.total_max_score ?? "—"} · Average ${Number(result.final_score).toFixed(2)} / 5`
-                : `Final score: ${Number(result.final_score).toFixed(2)} / 5`}
+              {result.final_score === null
+                ? "Final score pending MP sign-off"
+                : result.type === "appraisal"
+                  ? `Total ${result.total_score ?? "—"} / ${result.total_max_score ?? "—"} · Average ${Number(result.final_score).toFixed(2)} / 5`
+                  : `Final score: ${Number(result.final_score).toFixed(2)} / 5`}
             </p>
             <p className="text-sm text-muted-foreground">
-              Completed {formatAppraisalTime(result.completed_at)} · MP:{" "}
-              {result.mp_reviewer_name}
+              {result.completed_at
+                ? `Completed ${formatAppraisalTime(result.completed_at)}`
+                : "In review (Compliance / MP stage)"}{" "}
+              · MP: {result.mp_reviewer_name}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

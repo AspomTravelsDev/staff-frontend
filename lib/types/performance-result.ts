@@ -7,6 +7,7 @@ export interface PerformanceResult {
   employee_staff_id: string;
   department: string;
   is_supervisor: boolean;
+  status?: string;
   reviewer_route: ReviewerRoute;
   reviewer_name: string | null;
   hr_reviewer_name: string | null;
@@ -14,10 +15,10 @@ export interface PerformanceResult {
   mp_reviewer_name: string;
   month: string;
   type: AppraisalType;
-  final_score: string;
+  final_score: string | null;
   total_score: number | null;
   total_max_score: number | null;
-  completed_at: string;
+  completed_at: string | null;
 }
 
 export interface PerformanceResultDetail extends PerformanceResult {

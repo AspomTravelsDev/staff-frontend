@@ -305,7 +305,8 @@ export function PeriodReviewsView({
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {review.status === "completed" && canViewCompleted && (
+                          {(review.can_download_pdf ??
+                            (review.status === "completed" && canViewCompleted)) && (
                             <AppraisalPdfButton
                               reviewId={review.id}
                               label="PDF"

@@ -24,6 +24,7 @@ export interface ReviewSummary {
   version: number;
   can_review: boolean;
   can_view?: boolean;
+  can_download_pdf?: boolean;
   blocked_reason: string | null;
   final_score: string | null;
   total_score: number | null;
