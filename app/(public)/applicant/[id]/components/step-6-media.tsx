@@ -37,9 +37,11 @@ const resolvePreviewUrl = (url?: string | null): string | null => {
 export function Step6Media({
   applicationId,
   initialData,
+  isNyscOptional = false,
 }: {
   applicationId: string;
   initialData?: MediaData;
+  isNyscOptional?: boolean;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -516,7 +518,7 @@ export function Step6Media({
       const missingItems: string[] = [];
       if (!data.media.validId?.storagePath) missingItems.push("Valid Means of ID");
       if (!data.media.oLevelResults?.storagePath) missingItems.push("O Level Results");
-      if (!data.media.nyscCertificate?.storagePath) missingItems.push("NYSC Certificate");
+      if (!isNyscOptional && !data.media.nyscCertificate?.storagePath) missingItems.push("NYSC Certificate");
       if (!data.media.universityCertificate?.storagePath) missingItems.push("University Certificate");
       if (!data.media.birthCertificate?.storagePath) missingItems.push("Birth Certificate / Age Declaration");
       if (!data.media.resumeCv?.storagePath) missingItems.push("Resume / CV");
@@ -758,11 +760,15 @@ export function Step6Media({
                 <span>✓</span>
                 <span>{initialData?.validId?.fileName === validIdName ? "Stored:" : "Selected:"} {validIdName}</span>
               </div>
-            ) : (
+            ) : !isNyscOptional ? (
               <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">
                 <span>⚠️</span>
                 <span>Required - pending upload</span>
               </div>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-1">
+                Optional for intern and NYSC roles
+              </p>
             )}
           </div>
 
@@ -783,17 +789,23 @@ export function Step6Media({
                 <span>✓</span>
                 <span>{initialData?.oLevelResults?.fileName === oLevelName ? "Stored:" : "Selected:"} {oLevelName}</span>
               </div>
-            ) : (
+            ) : !isNyscOptional ? (
               <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">
                 <span>⚠️</span>
                 <span>Required - pending upload</span>
               </div>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-1">
+                Optional for intern and NYSC roles
+              </p>
             )}
           </div>
 
           {/* NYSC Certificate */}
           <div className="space-y-2 rounded-lg border p-4">
-            <Label htmlFor="nyscCertificate" className="text-sm font-medium">NYSC Certificate *</Label>
+            <Label htmlFor="nyscCertificate" className="text-sm font-medium">
+              {isNyscOptional ? "NYSC Certificate (Optional)" : "NYSC Certificate *"}
+            </Label>
             <input
               type="file"
               id="nyscCertificate"
@@ -808,11 +820,15 @@ export function Step6Media({
                 <span>✓</span>
                 <span>{initialData?.nyscCertificate?.fileName === nyscName ? "Stored:" : "Selected:"} {nyscName}</span>
               </div>
-            ) : (
+            ) : !isNyscOptional ? (
               <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">
                 <span>⚠️</span>
                 <span>Required - pending upload</span>
               </div>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-1">
+                Optional for intern and NYSC roles
+              </p>
             )}
           </div>
 
@@ -833,11 +849,15 @@ export function Step6Media({
                 <span>✓</span>
                 <span>{initialData?.universityCertificate?.fileName === uniName ? "Stored:" : "Selected:"} {uniName}</span>
               </div>
-            ) : (
+            ) : !isNyscOptional ? (
               <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">
                 <span>⚠️</span>
                 <span>Required - pending upload</span>
               </div>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-1">
+                Optional for intern and NYSC roles
+              </p>
             )}
           </div>
 
@@ -858,11 +878,15 @@ export function Step6Media({
                 <span>✓</span>
                 <span>{initialData?.birthCertificate?.fileName === birthCertName ? "Stored:" : "Selected:"} {birthCertName}</span>
               </div>
-            ) : (
+            ) : !isNyscOptional ? (
               <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">
                 <span>⚠️</span>
                 <span>Required - pending upload</span>
               </div>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-1">
+                Optional for intern and NYSC roles
+              </p>
             )}
           </div>
 
@@ -908,11 +932,15 @@ export function Step6Media({
                 <span>✓</span>
                 <span>{initialData?.utilityBill?.fileName === utilityBillName ? "Stored:" : "Selected:"} {utilityBillName}</span>
               </div>
-            ) : (
+            ) : !isNyscOptional ? (
               <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium mt-1">
                 <span>⚠️</span>
                 <span>Required - pending upload</span>
               </div>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-1">
+                Optional for intern and NYSC roles
+              </p>
             )}
           </div>
         </div>

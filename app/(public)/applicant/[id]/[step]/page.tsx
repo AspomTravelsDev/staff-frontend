@@ -37,6 +37,11 @@ export default async function ApplicantStepPage({
   }
 
   const formData = (application.form_data || {}) as any;
+  const positionTitle = (application.position_title || "").toLowerCase();
+  const isNyscOptional =
+    positionTitle.includes("intern") ||
+    positionTitle.includes("nysc") ||
+    positionTitle.includes("corps");
   const requiredAssetDocuments =
     (application.required_signed_assets as
       | RequiredSignedAssetDocument[]
@@ -87,7 +92,11 @@ export default async function ApplicantStepPage({
           />
         )}
         {stepNumber === 6 && (
-          <Step6Media applicationId={id} initialData={formData.media} />
+          <Step6Media
+            applicationId={id}
+            initialData={formData.media}
+            isNyscOptional={isNyscOptional}
+          />
         )}
         {stepNumber === 7 && (
           <Step7Documents
@@ -102,6 +111,7 @@ export default async function ApplicantStepPage({
             initialData={formData.signedDocuments}
             initialMediaData={formData.media}
             requiredAssetDocuments={requiredAssetDocuments}
+            isNyscOptional={isNyscOptional}
           />
         )}
       </div>

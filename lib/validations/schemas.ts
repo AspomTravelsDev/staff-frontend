@@ -222,7 +222,6 @@ export const completeFormDataSchema = z.object({
             data.signature?.storagePath &&
             data.validId?.storagePath &&
             data.oLevelResults?.storagePath &&
-            data.nyscCertificate?.storagePath &&
             data.universityCertificate?.storagePath &&
             data.birthCertificate?.storagePath &&
             data.resumeCv?.storagePath &&

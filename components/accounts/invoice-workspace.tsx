@@ -111,9 +111,9 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
 
   // CRM Search
   const [crmClientId, setCrmClientId] = useState<string | null>(null);
+  const [assignedOfficerId, setAssignedOfficerId] = useState<string | null>(null);
   const [clientSearch, setClientSearch] = useState("");
   const [searchResults, setSearchResults] = useState<Client[]>([]);
-  const [allClients, setAllClients] = useState<Client[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
 
@@ -200,6 +200,8 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
       setDueDate(initialInvoice.due_date);
       setPaymentMethod(initialInvoice.payment_method);
       setCrmClientId(initialInvoice.crm_client_id);
+      const clientRecord = initialInvoice.client as (Client & { assigned_to?: string | null }) | undefined;
+      setAssignedOfficerId(clientRecord?.assignedTo ?? clientRecord?.assigned_to ?? null);
       setClientName(initialInvoice.client_name);
       setClientEmail(initialInvoice.client_email || "");
       setClientPhone(initialInvoice.client_phone || "");
@@ -235,6 +237,7 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
       setPaymentMethod("BANK TRANSFER");
 
       setCrmClientId(null);
+      setAssignedOfficerId(null);
       setClientName("");
       setClientEmail("");
       setClientPhone("");
@@ -263,38 +266,43 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
 
 
 
-  // Fetch all clients in the background on load
+  // Debounced server-side CRM client lookup
   useEffect(() => {
-    const loadAllClients = async () => {
-      setIsSearching(true);
-      try {
-        const resp = await getClients({ limit: 100 });
-        const items = resp.items || [];
-        setAllClients(items);
-        setSearchResults(items.slice(0, 10));
-      } catch (err) {
-        console.error("Failed to prefetch clients:", err);
-      } finally {
-        setIsSearching(false);
-      }
-    };
-    loadAllClients();
-  }, []);
-
-  // Filter clients locally when typing
-  useEffect(() => {
-    if (!clientSearch.trim()) {
-      setSearchResults(allClients.slice(0, 10));
+    if (crmClientId !== null || !clientSearch.trim()) {
+      setSearchResults([]);
+      setIsSearching(false);
       return;
     }
-    const query = clientSearch.toLowerCase();
-    const filtered = allClients.filter(c => 
-      c.name.toLowerCase().includes(query) ||
-      (c.email && c.email.toLowerCase().includes(query)) ||
-      (c.phone && c.phone.toLowerCase().includes(query))
-    );
-    setSearchResults(filtered.slice(0, 10));
-  }, [clientSearch, allClients]);
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const resp = await getClients({
+          search: clientSearch.trim(),
+          limit: 10,
+          lookup: true,
+        });
+        if (active) {
+          setSearchResults(resp.items || []);
+        }
+      } catch (err) {
+        console.error("Failed to search CRM clients:", err);
+        if (active) {
+          setSearchResults([]);
+        }
+      } finally {
+        if (active) {
+          setIsSearching(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [clientSearch, crmClientId]);
 
   const handleClientSearchChange = (val: string) => {
     setClientSearch(val);
@@ -304,10 +312,13 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
 
   const handleSelectClient = (client: Client) => {
     setCrmClientId(client.id);
+    setAssignedOfficerId(client.assignedTo ?? null);
     setClientName(client.name);
     setClientEmail(client.email || "");
     setClientPhone(client.phone || "");
+    setClientAddress("");
     setClientSearch(client.name);
+    setSearchResults([]);
     setShowDropdown(false);
     
     if (subsidiary === "travelatal" || subsidiary === "aspom" || subsidiary === "abs") {
@@ -427,7 +438,10 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
       if (response.success) {
         const savedInvoiceNumber = response.data?.invoice_number || invoiceNumber;
         setInvoiceNumber(savedInvoiceNumber);
-        if (response.data) setSavedInvoice(response.data);
+        if (response.data) {
+          setSavedInvoice(response.data);
+          setCrmClientId(response.data.crm_client_id ?? null);
+        }
         if (!silent) toast.success(`Invoice ${savedInvoiceNumber} saved successfully!`);
         onSaveSuccess?.(response.data);
         return response.data || null;
@@ -482,7 +496,7 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
     setEmailDialogOpen(true);
   };
 
-  const handleSendEmail = async (recipient: string, customNote: string) => {
+  const handleSendEmail = async (recipient: string, customNote: string, bcc: string[]) => {
     setIsSendingEmail(true);
     try {
       // Save the current form first, including a new invoice and its initial
@@ -501,6 +515,7 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
         currency: invoiceToSend.currency ?? "NGN",
         to: recipient,
         customNote,
+        bcc: bcc.length > 0 ? bcc : undefined,
       });
 
       if (response.success) {
@@ -804,6 +819,22 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
                 {isSearching && (
                   <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />
                 )}
+                {clientSearch && !isSearching && (
+                  <button
+                    type="button"
+                    aria-label="Clear client search"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      setClientSearch("");
+                      setCrmClientId(null);
+                      setAssignedOfficerId(null);
+                      setSearchResults([]);
+                    }}
+                    className="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
 
               {/* Autocomplete dropdown overlay list */}
@@ -819,11 +850,18 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
                       className="px-4 py-2 text-xs hover:bg-muted cursor-pointer flex flex-col gap-0.5"
                     >
                       <span className="font-bold text-slate-800">{client.name}</span>
-                      {client.email && (
-                        <span className="text-[10px] text-muted-foreground">{client.email}</span>
+                      {(client.email || client.phone) && (
+                        <span className="text-[10px] text-muted-foreground">
+                          {[client.email, client.phone].filter(Boolean).join(" • ")}
+                        </span>
                       )}
                     </div>
                   ))}
+                </div>
+              )}
+              {showDropdown && !isSearching && clientSearch.trim() && !crmClientId && searchResults.length === 0 && (
+                <div className="absolute z-10 w-full bg-popover text-muted-foreground border rounded-md shadow-lg mt-1 px-4 py-3 text-xs">
+                  No matching CRM clients found — a new client will be saved automatically when you save this invoice.
                 </div>
               )}
             </div>
@@ -1187,6 +1225,7 @@ export function InvoiceWorkspace({ initialInvoice, clearInvoice, onSaveSuccess }
         open={emailDialogOpen}
         onOpenChange={setEmailDialogOpen}
         defaultRecipientEmail={clientEmail}
+        defaultBccOfficerId={assignedOfficerId}
         subsidiaryEmail={PRESETS[subsidiary]?.company_email || ""}
         subsidiaryName={PRESETS[subsidiary]?.company_name || ""}
         onSend={handleSendEmail}

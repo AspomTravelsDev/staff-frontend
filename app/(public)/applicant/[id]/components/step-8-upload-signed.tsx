@@ -129,11 +129,13 @@ export function Step8UploadSigned({
   initialData,
   initialMediaData,
   requiredAssetDocuments = [],
+  isNyscOptional = false,
 }: {
   applicationId: string;
   initialData?: SignedDocumentsData;
   initialMediaData?: MediaData;
   requiredAssetDocuments?: RequiredSignedAssetDocument[];
+  isNyscOptional?: boolean;
 }) {
   const [previews, setPreviews] = useState<Record<string, string | null>>({});
 
@@ -148,7 +150,9 @@ export function Step8UploadSigned({
   }>({});
 
   const missingSupportingDocuments = SUPPORTING_DOCUMENTS.filter(
-    (doc) => !initialMediaData?.[doc.key]?.storagePath
+    (doc) =>
+      !(isNyscOptional && doc.key === "nyscCertificate") &&
+      !initialMediaData?.[doc.key]?.storagePath
   );
 
   const extraRequiredDocuments: RequiredUploadDocument[] =

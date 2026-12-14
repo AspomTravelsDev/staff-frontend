@@ -176,6 +176,7 @@ export async function sendInvoiceEmail(
     to: string;
     customNote?: string;
     cc?: string[];
+    bcc?: string[];
   }
 ): Promise<{ success: boolean; data?: Invoice; error?: string }> {
   const response = await api.post<{ invoice: Invoice }>(`/api/invoices/${id}/send`, data);
