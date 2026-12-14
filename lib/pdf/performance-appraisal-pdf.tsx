@@ -7,10 +7,7 @@ import {
   View,
   pdf,
 } from "@react-pdf/renderer";
-import {
-  formatPerformanceDate,
-  formatPerformancePeriodLabel,
-} from "@/lib/performance-review";
+import { formatPerformancePeriodLabel } from "@/lib/performance-review";
 import {
   appraisalRatingScale,
   formatAppraisalTime,
@@ -223,358 +220,312 @@ function stageStats(assessment: AppraisalAssessment | undefined, maxCriteria: nu
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 88,
-    paddingBottom: 50,
-    paddingHorizontal: 36,
+    paddingTop: 66,
+    paddingBottom: 38,
+    paddingHorizontal: 34,
     fontFamily: "Helvetica",
-    fontSize: 10.5,
+    fontSize: 9,
+    lineHeight: 1.35,
     color: "#0f172a",
   },
   header: {
     position: "absolute",
-    top: 22,
-    left: 36,
-    right: 36,
+    top: 18,
+    left: 34,
+    right: 34,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderBottomWidth: 2,
-    borderBottomColor: "#15803d",
-    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#334155",
+    paddingBottom: 6,
   },
   headerLeft: {
     flexDirection: "row",
     alignItems: "center",
   },
   logo: {
-    width: 76,
-    height: 34,
+    width: 78,
+    height: 28,
     objectFit: "contain",
-    marginRight: 12,
+    marginRight: 10,
   },
-  companyName: {
-    fontSize: 13.5,
+  docTitle: {
+    fontSize: 12.5,
     fontFamily: "Helvetica-Bold",
-    color: "#15803d",
-    letterSpacing: 0.3,
-    marginBottom: 2,
+    color: "#0f172a",
   },
-  docTypeLabel: {
+  headerPeriod: {
+    fontSize: 8.5,
+    color: "#475569",
+  },
+  heroTitleBlock: {
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  employeeTitle: {
+    fontSize: 16,
+    fontFamily: "Helvetica-Bold",
+    color: "#0f172a",
+    marginBottom: 3,
+  },
+  employeeSubline: {
     fontSize: 9.5,
     color: "#475569",
   },
-  headerRight: {
-    alignItems: "flex-end",
-  },
-  statusPill: {
-    backgroundColor: "#dcfce7",
-    color: "#166534",
-    fontFamily: "Helvetica-Bold",
-    fontSize: 8.5,
-    paddingVertical: 3.5,
-    paddingHorizontal: 9,
-    borderRadius: 4,
-    letterSpacing: 0.4,
-    marginBottom: 4,
-  },
-  cycleSubtext: {
-    fontSize: 9,
-    color: "#64748b",
-  },
-  heroTitleBlock: {
-    marginBottom: 12,
-  },
-  employeeTitle: {
-    fontSize: 19,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-    marginBottom: 4,
-  },
-  employeeSubline: {
-    fontSize: 10.5,
-    color: "#475569",
-  },
-  metaGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    backgroundColor: "#f8fafc",
+  infoTable: {
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-    borderRadius: 6,
-    padding: 12,
+    borderColor: "#334155",
     marginBottom: 14,
   },
-  metaCell: {
-    width: "33.33%",
-    paddingRight: 10,
-    marginBottom: 8,
+  infoBanner: {
+    backgroundColor: "#e2e8f0",
+    paddingVertical: 4,
+    paddingHorizontal: 7,
+    fontFamily: "Helvetica-Bold",
+    fontSize: 9,
+    color: "#0f172a",
+    borderBottomWidth: 0.8,
+    borderBottomColor: "#334155",
   },
-  metaLabel: {
+  infoRow: {
+    flexDirection: "row",
+    borderBottomWidth: 0.8,
+    borderBottomColor: "#334155",
+  },
+  infoRowLast: {
+    flexDirection: "row",
+  },
+  infoLabelCell: {
+    width: "18%",
+    backgroundColor: "#f8fafc",
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+    borderRightWidth: 0.8,
+    borderRightColor: "#334155",
+    fontFamily: "Helvetica-Bold",
+    fontSize: 8,
+    color: "#334155",
+  },
+  infoValueCell: {
+    width: "32%",
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+    borderRightWidth: 0.8,
+    borderRightColor: "#334155",
     fontSize: 8.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#64748b",
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-    marginBottom: 3,
-  },
-  metaValue: {
-    fontSize: 10.5,
-    fontFamily: "Helvetica-Bold",
     color: "#0f172a",
   },
-  metaChainRow: {
-    width: "100%",
-    marginTop: 2,
-    paddingTop: 6,
-    borderTopWidth: 0.75,
-    borderTopColor: "#e2e8f0",
+  infoValueCellLast: {
+    width: "32%",
+    paddingVertical: 5,
+    paddingHorizontal: 6,
+    fontSize: 8.5,
+    color: "#0f172a",
   },
   scoreBanner: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "stretch",
     justifyContent: "space-between",
-    backgroundColor: "#f0fdf4",
+    backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderColor: "#86efac",
-    borderRadius: 6,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    marginBottom: 14,
+    borderColor: "#334155",
+    marginBottom: 16,
   },
   scoreBannerLeft: {
     flex: 1,
-    paddingRight: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    justifyContent: "center",
   },
   scoreBannerEyebrow: {
-    fontSize: 9,
+    fontSize: 8,
     fontFamily: "Helvetica-Bold",
-    color: "#15803d",
+    color: "#475569",
     textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 5,
-  },
-  scoreBannerBand: {
-    fontSize: 14.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
+    letterSpacing: 0.4,
     marginBottom: 4,
   },
+  scoreBannerBand: {
+    fontSize: 13,
+    fontFamily: "Helvetica-Bold",
+    color: "#0f172a",
+    marginBottom: 3,
+  },
   scoreBannerCaption: {
-    fontSize: 9.5,
+    fontSize: 8.5,
     color: "#475569",
   },
   scoreBannerRight: {
     alignItems: "flex-end",
     justifyContent: "center",
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#bbf7d0",
-    borderRadius: 6,
+    backgroundColor: "#f8fafc",
+    borderLeftWidth: 0.8,
+    borderLeftColor: "#334155",
     paddingVertical: 10,
     paddingHorizontal: 14,
     minWidth: 145,
   },
   scorePrimary: {
-    fontSize: 21,
+    fontSize: 18,
     fontFamily: "Helvetica-Bold",
-    color: "#15803d",
-    marginBottom: 5,
+    color: "#0f172a",
+    marginBottom: 3,
   },
   scoreSecondary: {
-    fontSize: 10,
+    fontSize: 8.5,
     fontFamily: "Helvetica-Bold",
-    color: "#166534",
+    color: "#334155",
   },
   stageCardsRow: {
     flexDirection: "row",
-    gap: 10,
-    marginBottom: 16,
+    gap: 8,
+    marginBottom: 14,
   },
   stageCard: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-    borderRadius: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    borderWidth: 0.8,
+    borderColor: "#334155",
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     backgroundColor: "#ffffff",
   },
   stageCardTitle: {
-    fontSize: 9.5,
+    fontSize: 8.5,
     fontFamily: "Helvetica-Bold",
     color: "#475569",
-    marginBottom: 6,
+    marginBottom: 4,
   },
   stageCardScore: {
-    fontSize: 15.5,
+    fontSize: 14,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
-    marginBottom: 5,
+    marginBottom: 3,
   },
   stageCardMeta: {
-    fontSize: 9,
+    fontSize: 8,
     color: "#64748b",
   },
   sectionHeading: {
-    fontSize: 12.5,
+    fontSize: 10.5,
     fontFamily: "Helvetica-Bold",
-    color: "#166534",
-    marginTop: 12,
+    color: "#0f172a",
+    marginTop: 10,
     marginBottom: 7,
-    paddingBottom: 4,
+    paddingBottom: 3,
     borderBottomWidth: 1,
-    borderBottomColor: "#cbd5e1",
+    borderBottomColor: "#334155",
   },
   legendBar: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,
     backgroundColor: "#f8fafc",
-    borderWidth: 0.75,
-    borderColor: "#cbd5e1",
-    borderRadius: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    marginBottom: 9,
+    borderWidth: 0.8,
+    borderColor: "#334155",
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    marginBottom: 6,
   },
   legendItem: {
-    fontSize: 8.5,
+    fontSize: 7.5,
     color: "#334155",
   },
   table: {
-    borderWidth: 0.75,
-    borderColor: "#cbd5e1",
-    borderRadius: 5,
-    marginBottom: 14,
-    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#334155",
+    marginBottom: 12,
   },
   tableHeader: {
     flexDirection: "row",
-    backgroundColor: "#f1f5f9",
-    borderBottomWidth: 0.75,
-    borderBottomColor: "#94a3b8",
-    paddingVertical: 6.5,
-    paddingHorizontal: 8,
+    backgroundColor: "#e2e8f0",
+    borderBottomWidth: 0.8,
+    borderBottomColor: "#334155",
+    paddingVertical: 4.5,
+    paddingHorizontal: 6,
     fontFamily: "Helvetica-Bold",
-    fontSize: 9.5,
+    fontSize: 8.5,
     color: "#0f172a",
   },
   kraGroupRow: {
     flexDirection: "row",
-    backgroundColor: "#ecfdf5",
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#a7f3d0",
-    paddingVertical: 5.5,
-    paddingHorizontal: 8,
+    backgroundColor: "#f1f5f9",
+    borderBottomWidth: 0.8,
+    borderBottomColor: "#334155",
+    paddingVertical: 4,
+    paddingHorizontal: 6,
     fontFamily: "Helvetica-Bold",
-    fontSize: 9.5,
-    color: "#065f46",
+    fontSize: 8.5,
+    color: "#0f172a",
   },
   tableRow: {
     flexDirection: "row",
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#e2e8f0",
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    fontSize: 9.5,
+    borderBottomWidth: 0.6,
+    borderBottomColor: "#cbd5e1",
+    paddingVertical: 3.5,
+    paddingHorizontal: 6,
+    fontSize: 8.5,
     alignItems: "flex-start",
   },
   tableRowAlt: {
-    backgroundColor: "#fcfcfd",
+    backgroundColor: "#f8fafc",
   },
-  colNum: { width: "6%", color: "#64748b" },
-  colCriterion: { width: "52%", paddingRight: 8, lineHeight: 1.35 },
-  colScore: { width: "14%", textAlign: "center", fontFamily: "Helvetica-Bold" },
-  colKpiTarget: { width: "36%", paddingRight: 8, fontSize: 9, color: "#334155", lineHeight: 1.35 },
-  colKpiScore: { width: "12%", textAlign: "center", fontFamily: "Helvetica-Bold" },
+  colNum: { width: "5%", fontSize: 8, color: "#475569" },
+  colCriterion: { width: "55%", paddingRight: 8, lineHeight: 1.25 },
+  colScore: { width: "14%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 8.5 },
+  colKpiTarget: { width: "30%", paddingRight: 6, fontSize: 8, color: "#334155", lineHeight: 1.25 },
+  colKpiScore: { width: "10%", textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 8.5 },
   kraColName: { width: "34%", fontFamily: "Helvetica-Bold" },
   kraColCount: { width: "14%", textAlign: "center" },
   kraColAvg: { width: "17.33%", textAlign: "center" },
   commentCard: {
-    borderWidth: 0.75,
-    borderColor: "#cbd5e1",
-    borderRadius: 6,
-    padding: 11,
-    marginBottom: 9,
+    borderWidth: 1,
+    borderColor: "#334155",
+    marginBottom: 10,
     backgroundColor: "#ffffff",
   },
   commentHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#e2e8f0",
-    paddingBottom: 5,
-    marginBottom: 7,
+    backgroundColor: "#e2e8f0",
+    borderBottomWidth: 0.8,
+    borderBottomColor: "#334155",
+    paddingVertical: 4.5,
+    paddingHorizontal: 8,
+  },
+  commentBody: {
+    padding: 9,
   },
   commentStageTitle: {
-    fontSize: 10.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#15803d",
-  },
-  commentTimestamp: {
-    fontSize: 8.5,
-    color: "#64748b",
-  },
-  commentSectionBlock: {
-    marginBottom: 6,
-  },
-  commentSectionLabel: {
     fontSize: 9.5,
     fontFamily: "Helvetica-Bold",
+    color: "#0f172a",
+  },
+  commentTimestamp: {
+    fontSize: 8,
+    color: "#475569",
+  },
+  commentSectionBlock: {
+    marginBottom: 7,
+  },
+  commentSectionLabel: {
+    fontSize: 8.5,
+    fontFamily: "Helvetica-Bold",
     color: "#334155",
-    marginBottom: 2,
+    marginBottom: 3,
   },
   commentSectionBody: {
-    fontSize: 10,
+    fontSize: 9,
     color: "#0f172a",
-    lineHeight: 1.45,
-  },
-  signOffRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    marginTop: 8,
-  },
-  signOffBox: {
-    minWidth: "30%",
-    flexGrow: 1,
-    flexBasis: "30%",
-    borderWidth: 0.75,
-    borderColor: "#cbd5e1",
-    borderRadius: 5,
-    padding: 10,
-    backgroundColor: "#f8fafc",
-  },
-  signOffRole: {
-    fontSize: 8.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#64748b",
-    textTransform: "uppercase",
-    marginBottom: 3,
-  },
-  signOffName: {
-    fontSize: 10.5,
-    fontFamily: "Helvetica-Bold",
-    color: "#0f172a",
-    marginBottom: 3,
-  },
-  signOffDate: {
-    fontSize: 8.5,
-    color: "#15803d",
+    lineHeight: 1.65,
   },
   footer: {
     position: "absolute",
-    bottom: 18,
-    left: 36,
-    right: 36,
-    borderTopWidth: 0.5,
-    borderTopColor: "#cbd5e1",
-    paddingTop: 5,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    fontSize: 8.5,
-    color: "#64748b",
+    bottom: 16,
+    right: 34,
+    fontSize: 8,
+    color: "#475569",
   },
 });
 
@@ -656,28 +607,6 @@ export function PerformanceAppraisalPdfDocument({
     }
   }
 
-  const reviewChainLabel = (
-    isStructured
-      ? [
-          data.employee_name,
-          data.reviewer_route === "direct_mp"
-            ? null
-            : data.reviewer_route === "compliance"
-              ? (data.compliance_reviewer_name ?? data.reviewer_name)
-              : data.reviewer_name,
-          data.mp_reviewer_name,
-        ]
-      : [
-          data.employee_name,
-          data.reviewer_name,
-          data.hr_reviewer_name,
-          data.compliance_reviewer_name,
-          data.mp_reviewer_name,
-        ]
-  )
-    .filter(Boolean)
-    .join("  ->  ");
-
   const percentage =
     data.total_score !== null &&
     data.total_max_score !== null &&
@@ -697,21 +626,13 @@ export function PerformanceAppraisalPdfDocument({
         <View style={styles.header} fixed>
           <View style={styles.headerLeft}>
             {logoSource ? <PdfImage src={logoSource} style={styles.logo} /> : null}
-            <View>
-              <Text style={styles.companyName}>ASPOM TRAVELS</Text>
-              <Text style={styles.docTypeLabel}>
-                {isStructured
-                  ? "Bi-Yearly Performance Appraisal Report"
-                  : "Monthly KPI Performance Appraisal Report"}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.headerRight}>
-            <Text style={styles.statusPill}>COMPLETED RECORD</Text>
-            <Text style={styles.cycleSubtext}>
-              Cycle: {data.period_label} · Staff ID: {data.employee_staff_id}
+            <Text style={styles.docTitle}>
+              {isStructured
+                ? "Bi-Yearly Performance Appraisal"
+                : "Monthly KPI Performance Appraisal"}
             </Text>
           </View>
+          <Text style={styles.headerPeriod}>{data.period_label}</Text>
         </View>
 
         {/* Employee Heading */}
@@ -725,45 +646,58 @@ export function PerformanceAppraisalPdfDocument({
           </Text>
         </View>
 
-        {/* Metadata Card */}
-        <View style={styles.metaGrid} wrap={false}>
-          <View style={styles.metaCell}>
-            <Text style={styles.metaLabel}>Staff Name & ID</Text>
-            <Text style={styles.metaValue}>
-              {data.employee_name} ({data.employee_staff_id})
-            </Text>
+        {/* Employee & Appraisal Information */}
+        <View style={styles.infoTable} wrap={false}>
+          <View style={styles.infoBanner}>
+            <Text>Employee &amp; Appraisal Information</Text>
           </View>
-          <View style={styles.metaCell}>
-            <Text style={styles.metaLabel}>Department</Text>
-            <Text style={styles.metaValue}>{data.department}</Text>
+          <View style={styles.infoRow}>
+            <View style={styles.infoLabelCell}>
+              <Text>Staff Name</Text>
+            </View>
+            <View style={styles.infoValueCell}>
+              <Text style={{ fontFamily: "Helvetica-Bold" }}>
+                {data.employee_name}
+              </Text>
+            </View>
+            <View style={styles.infoLabelCell}>
+              <Text>Staff ID</Text>
+            </View>
+            <View style={styles.infoValueCellLast}>
+              <Text>{data.employee_staff_id}</Text>
+            </View>
           </View>
-          <View style={styles.metaCell}>
-            <Text style={styles.metaLabel}>Appraisal Period</Text>
-            <Text style={styles.metaValue}>{data.period_label}</Text>
+          <View style={styles.infoRow}>
+            <View style={styles.infoLabelCell}>
+              <Text>Department</Text>
+            </View>
+            <View style={styles.infoValueCell}>
+              <Text>{data.department}</Text>
+            </View>
+            <View style={styles.infoLabelCell}>
+              <Text>Appraisal Period</Text>
+            </View>
+            <View style={styles.infoValueCellLast}>
+              <Text>{data.period_label}</Text>
+            </View>
           </View>
-          <View style={styles.metaCell}>
-            <Text style={styles.metaLabel}>Submission Deadline</Text>
-            <Text style={styles.metaValue}>
-              {data.submission_deadline
-                ? formatPerformanceDate(data.submission_deadline)
-                : "—"}
-            </Text>
-          </View>
-          <View style={styles.metaCell}>
-            <Text style={styles.metaLabel}>Date Completed</Text>
-            <Text style={styles.metaValue}>
-              {data.completed_at ? formatAppraisalTime(data.completed_at) : "Completed"}
-            </Text>
-          </View>
-          <View style={styles.metaCell}>
-            <Text style={styles.metaLabel}>Final Approver (MP)</Text>
-            <Text style={styles.metaValue}>{data.mp_reviewer_name || "Management"}</Text>
-          </View>
-          <View style={styles.metaChainRow}>
-            <Text style={styles.metaLabel}>Approval Chain</Text>
-            <Text style={[styles.metaValue, { fontSize: 10 }]}>
-              {reviewChainLabel}
-            </Text>
+          <View style={styles.infoRowLast}>
+            <View style={styles.infoLabelCell}>
+              <Text>Date Completed</Text>
+            </View>
+            <View style={styles.infoValueCell}>
+              <Text>
+                {data.completed_at
+                  ? formatAppraisalTime(data.completed_at)
+                  : "Completed"}
+              </Text>
+            </View>
+            <View style={styles.infoLabelCell}>
+              <Text>Final Approver (MP)</Text>
+            </View>
+            <View style={styles.infoValueCellLast}>
+              <Text>{data.mp_reviewer_name || "Management"}</Text>
+            </View>
           </View>
         </View>
 
@@ -844,13 +778,13 @@ export function PerformanceAppraisalPdfDocument({
             <View
               style={[
                 styles.stageCard,
-                { borderColor: "#86efac", backgroundColor: "#f0fdf4" },
+                { backgroundColor: "#f8fafc" },
               ]}
             >
-              <Text style={[styles.stageCardTitle, { color: "#166534" }]}>
+              <Text style={[styles.stageCardTitle, { color: "#0f172a" }]}>
                 Management Final Score
               </Text>
-              <Text style={[styles.stageCardScore, { color: "#15803d" }]}>
+              <Text style={[styles.stageCardScore, { color: "#0f172a" }]}>
                 {mpStats.average !== null
                   ? `${mpStats.average.toFixed(2)} / 5`
                   : data.final_score !== null
@@ -905,7 +839,7 @@ export function PerformanceAppraisalPdfDocument({
                   <Text
                     style={[
                       styles.kraColAvg,
-                      { fontFamily: "Helvetica-Bold", color: "#15803d" },
+                      { fontFamily: "Helvetica-Bold", color: "#0f172a" },
                     ]}
                   >
                     {group.mpAvg !== null ? `${group.mpAvg.toFixed(2)} / 5` : "—"}
@@ -951,22 +885,24 @@ export function PerformanceAppraisalPdfDocument({
                     : ""}
                 </Text>
               </View>
-              {sections.map(([key, text]) => (
-                <View key={key} style={styles.commentSectionBlock}>
-                  <Text style={styles.commentSectionLabel}>
-                    {SECTION_COMMENT_LABELS[key] ?? key}:
-                  </Text>
-                  <Text style={styles.commentSectionBody}>{text}</Text>
-                </View>
-              ))}
-              {hasOverallComment && (
-                <View style={styles.commentSectionBlock}>
-                  <Text style={styles.commentSectionLabel}>Overall Comment:</Text>
-                  <Text style={styles.commentSectionBody}>
-                    {assessment.comment}
-                  </Text>
-                </View>
-              )}
+              <View style={styles.commentBody}>
+                {sections.map(([key, text]) => (
+                  <View key={key} style={styles.commentSectionBlock}>
+                    <Text style={styles.commentSectionLabel}>
+                      {SECTION_COMMENT_LABELS[key] ?? key}:
+                    </Text>
+                    <Text style={styles.commentSectionBody}>{text}</Text>
+                  </View>
+                ))}
+                {hasOverallComment && (
+                  <View style={styles.commentSectionBlock}>
+                    <Text style={styles.commentSectionLabel}>Overall Comment:</Text>
+                    <Text style={styles.commentSectionBody}>
+                      {assessment.comment}
+                    </Text>
+                  </View>
+                )}
+              </View>
             </View>
           );
         })}
@@ -1059,7 +995,7 @@ export function PerformanceAppraisalPdfDocument({
                             : "—"}
                         </Text>
                       )}
-                      <Text style={[styles.colScore, { color: "#15803d" }]}>
+                      <Text style={[styles.colScore, { color: "#0f172a" }]}>
                         {mpRating !== null && mpRating !== undefined
                           ? `${mpRating} / 5`
                           : "—"}
@@ -1095,26 +1031,26 @@ export function PerformanceAppraisalPdfDocument({
                     {String(idx + 1).padStart(2, "0")}
                   </Text>
                   <View style={styles.colCriterion}>
-                    <Text style={{ fontFamily: "Helvetica-Bold", marginBottom: 2 }}>
+                    <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 8.5, color: "#0f172a", marginBottom: 1 }}>
                       {criterion.name}
                     </Text>
                     {criterion.description ? (
-                      <Text style={{ fontSize: 8.5, color: "#475569", marginTop: 1 }}>
+                      <Text style={{ fontSize: 7.8, color: "#475569", marginTop: 1, lineHeight: 1.25 }}>
                         {criterion.description}
                       </Text>
                     ) : null}
                     {criterion.measurement_method ? (
-                      <Text style={{ fontSize: 8.5, color: "#64748b", marginTop: 2 }}>
+                      <Text style={{ fontSize: 7.5, color: "#64748b", marginTop: 1, lineHeight: 1.25 }}>
                         Measured by: {criterion.measurement_method}
                       </Text>
                     ) : null}
                     {answer?.evidence ? (
-                      <Text style={{ fontSize: 9, color: "#0f172a", marginTop: 3 }}>
+                      <Text style={{ fontSize: 7.8, color: "#0f172a", marginTop: 1.5, lineHeight: 1.25 }}>
                         Evidence: {answer.evidence}
                       </Text>
                     ) : null}
                     {answer?.comment ? (
-                      <Text style={{ fontSize: 9, color: "#0f172a", marginTop: 2 }}>
+                      <Text style={{ fontSize: 7.8, color: "#0f172a", marginTop: 1.5, lineHeight: 1.25 }}>
                         {answer.is_not_applicable ? "N/A Justification" : "Staff Comment"}: {answer.comment}
                       </Text>
                     ) : null}
@@ -1122,7 +1058,7 @@ export function PerformanceAppraisalPdfDocument({
                   <Text style={styles.colKpiTarget}>
                     {criterion.expectation}
                   </Text>
-                  <Text style={[styles.colKpiScore, { color: answer?.is_not_applicable ? "#64748b" : "#15803d" }]}>
+                  <Text style={[styles.colKpiScore, { color: answer?.is_not_applicable ? "#64748b" : "#0f172a" }]}>
                     {answer?.is_not_applicable
                       ? "N/A"
                       : answer?.rating !== null && answer?.rating !== undefined
@@ -1135,47 +1071,14 @@ export function PerformanceAppraisalPdfDocument({
           </View>
         )}
 
-        {/* Digital Verification Sign-Off Block */}
-        <View wrap={false}>
-          <Text style={styles.sectionHeading}>
-            Digital Submission & Approval Trail
-          </Text>
-          <View style={styles.signOffRow}>
-            {data.assessments.map((assessment) => (
-              <View key={assessment.id} style={styles.signOffBox}>
-                <Text style={styles.signOffRole}>
-                  {stageTitle(assessment.stage, data)}
-                </Text>
-                <Text style={styles.signOffName}>
-                  {assessment.assessor_name ||
-                    (assessment.stage === "self"
-                      ? data.employee_name
-                      : assessment.stage === "mp"
-                        ? data.mp_reviewer_name
-                        : "Assigned Reviewer")}
-                </Text>
-                <Text style={styles.signOffDate}>
-                  {assessment.submitted_at
-                    ? `Verified · ${formatAppraisalTime(assessment.submitted_at)}`
-                    : "Submitted"}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
         {/* Fixed Footer */}
-        <View style={styles.footer} fixed>
-          <Text>
-            Aspom Travels · Confidential HR Performance Appraisal Record ·{" "}
-            {data.employee_name} ({data.employee_staff_id})
-          </Text>
-          <Text
-            render={({ pageNumber, totalPages }) =>
-              `Page ${pageNumber} of ${totalPages}`
-            }
-          />
-        </View>
+        <Text
+          style={styles.footer}
+          fixed
+          render={({ pageNumber, totalPages }) =>
+            `Page ${pageNumber} of ${totalPages}`
+          }
+        />
       </Page>
     </Document>
   );
