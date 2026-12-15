@@ -270,9 +270,20 @@ export function RecruitmentPipelineBoard({
                   : c.pipeline_summary?.passed === false
                     ? "Review needed"
                     : "Ready to advance"
-                : c.pipeline_summary?.started
-                  ? "In progress"
-                  : "Not started";
+                : c.pipeline_stage === "interview_test" && c.pipeline_summary?.interview_test_status
+                  ? c.pipeline_summary.interview_test_status === "submitted"
+                    ? "Awaiting grading"
+                    : c.pipeline_summary.interview_test_status === "reading" ||
+                        c.pipeline_summary.interview_test_status === "in_progress"
+                      ? "Test in progress"
+                      : c.pipeline_summary.interview_test_status === "invited"
+                        ? "Test invited"
+                        : c.pipeline_summary.interview_test_status === "expired"
+                          ? "Invite expired"
+                          : "In progress"
+                  : c.pipeline_summary?.started
+                    ? "In progress"
+                    : "Not started";
   const pendingEmailsCount = applicants.filter((c) => !!c.email_summary?.pending).length;
   const visible = applicants.filter(
     (c) =>
@@ -950,7 +961,18 @@ export function RecruitmentPipelineBoard({
                                   ? "Review exception"
                                   : canStartNext
                                     ? `Move to ${next === "management_review" ? "management review" : pipelineLabels[next].toLowerCase()}`
-                                    : `${c.pipeline_summary?.started || c.pipeline_summary?.status != null ? "Continue" : "Start"} ${pipelineLabels[current].toLowerCase()}`;
+                                    : current === "interview_test" &&
+                                        c.pipeline_summary?.interview_test_status
+                                      ? c.pipeline_summary.interview_test_status === "submitted"
+                                        ? "Review & grade test"
+                                        : c.pipeline_summary.interview_test_status === "graded"
+                                          ? "Review test score"
+                                          : ["invited", "reading", "in_progress"].includes(
+                                                c.pipeline_summary.interview_test_status,
+                                              )
+                                            ? "View online test"
+                                            : "Start online interview test"
+                                      : `${c.pipeline_summary?.started || c.pipeline_summary?.status != null ? "Continue" : "Start"} ${pipelineLabels[current].toLowerCase()}`;
                 return (
                   <TableRow key={c.id}>
                     <TableCell>
@@ -990,9 +1012,21 @@ export function RecruitmentPipelineBoard({
                             ? c.pipeline_summary?.passed === false
                               ? "Below standard"
                               : "Completed"
-                            : c.pipeline_summary?.started
-                              ? "In progress"
-                              : "Not started"}
+                            : current === "interview_test" &&
+                                c.pipeline_summary?.interview_test_status
+                              ? c.pipeline_summary.interview_test_status === "submitted"
+                                ? "Awaiting grading"
+                                : c.pipeline_summary.interview_test_status === "reading" ||
+                                    c.pipeline_summary.interview_test_status === "in_progress"
+                                  ? "Test in progress"
+                                  : c.pipeline_summary.interview_test_status === "invited"
+                                    ? "Test invited"
+                                    : c.pipeline_summary.interview_test_status === "expired"
+                                      ? "Invite expired"
+                                      : "In progress"
+                              : c.pipeline_summary?.started
+                                ? "In progress"
+                                : "Not started"}
                         </p>
                       </div>
                     </TableCell>
@@ -1080,20 +1114,40 @@ export function RecruitmentPipelineBoard({
                         const threshold =
                           role.pipeline_config?.thresholds?.interview_test ??
                           60;
-                        if (v === null)
+                        const testStatus = c.pipeline_summary?.interview_test_status;
+                        const mcqScore = c.pipeline_summary?.interview_test_mcq_score;
+                        const mcqMax = c.pipeline_summary?.interview_test_mcq_max;
+                        if (v === null) {
+                          if (testStatus === "submitted") {
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openStage(c.id)}
+                                className="inline-flex flex-col items-center text-xs font-medium text-violet-700 hover:underline dark:text-violet-300"
+                              >
+                                {mcqScore != null && mcqMax != null ? (
+                                  <span>MCQ {mcqScore}/{mcqMax}</span>
+                                ) : null}
+                                <span className="text-[11px]">Grade</span>
+                              </button>
+                            );
+                          }
                           return (
                             <span className="text-muted-foreground">—</span>
                           );
+                        }
                         return (
-                          <span
-                            className={
+                          <button
+                            type="button"
+                            onClick={() => openStage(c.id)}
+                            className={`font-medium hover:underline ${
                               v >= threshold
                                 ? "text-emerald-600 dark:text-emerald-400"
                                 : "text-destructive"
-                            }
+                            }`}
                           >
                             {v.toFixed(1)}%
-                          </span>
+                          </button>
                         );
                       })()}
                     </TableCell>

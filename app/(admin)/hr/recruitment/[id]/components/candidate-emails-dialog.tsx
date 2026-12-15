@@ -1,7 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Edit3, Sparkles } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Edit3, Loader2, Lock, Mail, SkipForward, Sparkles } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,6 +23,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   getRecruitmentEmails,
@@ -58,6 +77,13 @@ function rememberFields(template: string, fields: RecruitmentEmailInput["fields"
   }
 }
 
+function normalizeFields(fields: RecruitmentEmailInput["fields"] | undefined): string {
+  const entries = Object.entries(fields ?? {})
+    .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(Object.fromEntries(entries));
+}
+
 export function CandidateEmailsDialog({
   candidateId,
   name,
@@ -69,26 +95,41 @@ export function CandidateEmailsDialog({
   onClose: () => void;
   onChanged?: (status: RecruitmentEmailRecord["status"]) => void;
 }) {
+  const uid = useId();
   const [data, setData] = useState<RecruitmentEmails | null>(null);
+  const [activeTab, setActiveTab] = useState<"compose" | "history">("compose");
   const [fields, setFields] = useState<RecruitmentEmailInput["fields"]>({});
   const [prefilledFromLast, setPrefilledFromLast] = useState(false);
   const [customMode, setCustomMode] = useState(false);
   const [customSubject, setCustomSubject] = useState("");
   const [customBody, setCustomBody] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<"save" | "send" | "skip" | null>(null);
   const [notice, setNotice] = useState("");
   const [needsReload, setNeedsReload] = useState(false);
+  const [skipConfirmOpen, setSkipConfirmOpen] = useState(false);
   const inFlight = useRef(false);
   const changed = useRef(onChanged);
   changed.current = onChanged;
 
   useEffect(() => {
     let cancelled = false;
+    setData(null);
+    setFields({});
+    setPrefilledFromLast(false);
+    setCustomMode(false);
+    setCustomSubject("");
+    setCustomBody("");
+    setError("");
+    setNotice("");
+    setNeedsReload(false);
+    setActiveTab("compose");
+
     getRecruitmentEmails(candidateId)
       .then((result) => {
         if (cancelled) return;
         setData(result);
+        setActiveTab(result.draft ? "compose" : "history");
         const saved = result.draft?.fields ?? {};
         const hasSaved = Object.values(saved).some((v) => v !== null && String(v).trim() !== "");
         if (!hasSaved && result.draft?.template && result.draft.field_definitions.length > 0) {
@@ -111,23 +152,45 @@ export function CandidateEmailsDialog({
   }, [candidateId]);
 
   const draft = data?.draft;
-  const dirty =
+  const fieldsDirty =
     !!draft &&
     !prefilledFromLast &&
-    JSON.stringify(fields) !== JSON.stringify(draft.fields);
+    normalizeFields(fields) !== normalizeFields(draft.fields);
+  const customDirty =
+    customMode && (customSubject.trim() !== "" || customBody.trim() !== "");
+  const dirty = fieldsDirty || customDirty;
+
   const complete = !!draft && emailFieldsComplete(draft.field_definitions, fields);
   const renderedBody = draft
     ? previewRecruitmentEmail(draft.body_template, draft.field_definitions, fields)
     : "";
-  const customInvalid =
-    customMode &&
-    (!customSubject.trim() ||
-      !customBody.trim() ||
-      hasUnresolvedPlaceholders(`${customSubject}\n${customBody}`));
 
-  function toggleCustomMode() {
+  const customEmpty = customMode && (!customSubject.trim() || !customBody.trim());
+  const customPlaceholders =
+    customMode &&
+    !customEmpty &&
+    hasUnresolvedPlaceholders(`${customSubject}\n${customBody}`);
+  const customInvalid = customEmpty || customPlaceholders;
+
+  const missingFieldLabels = draft
+    ? visibleEmailFields(draft.field_definitions, fields)
+        .filter((f) => f.required !== false && (fields[f.key] === undefined || fields[f.key] === null || String(fields[f.key]).trim() === ""))
+        .map((f) => f.label)
+    : [];
+
+  const { confirmDiscard, discardDialog } = useConfirmDiscard();
+
+  async function toggleCustomMode() {
     if (!draft) return;
     if (customMode) {
+      if (
+        customDirty &&
+        !(await confirmDiscard(
+          "Switch back to the template? Your custom wording edits will be discarded.",
+        ))
+      ) {
+        return;
+      }
       setCustomMode(false);
       setCustomSubject("");
       setCustomBody("");
@@ -148,7 +211,7 @@ export function CandidateEmailsDialog({
       return;
     }
     inFlight.current = true;
-    setBusy(true);
+    setBusyAction(action);
     setError("");
     setNotice("");
     try {
@@ -172,22 +235,26 @@ export function CandidateEmailsDialog({
       if (!result.success) {
         setError(result.error);
         if (action === "send") {
-          const fresh = await getRecruitmentEmails(candidateId);
-          setData(fresh);
-          const saved = fresh.history.find((email) => email.event_id === input.event_id);
-          if (fresh.draft && fresh.draft.draft_revision !== input.draft_revision) {
-            if (
-              saved?.status === "failed" &&
-              Object.entries(input.fields).every(
-                ([key, value]) => String(saved.template_fields[key] ?? "") === String(value ?? ""),
-              )
-            ) {
-              setFields(fresh.draft.fields);
-            } else {
-              setNeedsReload(true);
+          try {
+            const fresh = await getRecruitmentEmails(candidateId);
+            setData(fresh);
+            const saved = fresh.history.find((email) => email.event_id === input.event_id);
+            if (fresh.draft && fresh.draft.draft_revision !== input.draft_revision) {
+              if (
+                saved?.status === "failed" &&
+                Object.entries(input.fields).every(
+                  ([key, value]) => String(saved.template_fields[key] ?? "") === String(value ?? ""),
+                )
+              ) {
+                setFields(fresh.draft.fields);
+              } else {
+                setNeedsReload(true);
+              }
             }
+            changed.current?.(saved?.status ?? "draft");
+          } catch {
+            // Keep original API error message visible
           }
-          changed.current?.(saved?.status ?? "draft");
         }
         if (result.code === "409" || result.code === "HTTP_409") setNeedsReload(true);
         return;
@@ -214,6 +281,10 @@ export function CandidateEmailsDialog({
       if (action === "save") {
         setFields(record.template_fields);
         setPrefilledFromLast(false);
+      } else {
+        setCustomMode(false);
+        setCustomSubject("");
+        setCustomBody("");
       }
       changed.current?.(record.status);
       setNotice(
@@ -221,7 +292,7 @@ export function CandidateEmailsDialog({
           ? "Email sent successfully."
           : action === "skip"
             ? "Email skipped. You can continue the recruitment process."
-            : "Draft saved. You can return to it from Review email.",
+            : "Draft saved.",
       );
       if (closeAfter) onClose();
     } catch {
@@ -229,341 +300,428 @@ export function CandidateEmailsDialog({
       setError(
         action === "send"
           ? "Sending could not be confirmed. Reload to check the status before retrying."
-          : "Your changes could not be saved. Please retry before closing.",
+          : action === "skip"
+            ? "Could not skip this email. Please retry."
+            : "Your changes could not be saved. Please retry before closing.",
       );
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
-  const { confirmDiscard, discardDialog } = useConfirmDiscard();
   async function close() {
     if (inFlight.current) return;
-    if (needsReload) {
-      if (
-        !dirty ||
-        (await confirmDiscard(
-          "Close without saving these edits? The saved email remains available from Candidate emails.",
-        ))
-      ) {
-        onClose();
-      }
-      return;
-    }
-    if (dirty) void perform("save", true);
-    else onClose();
-  }
-
-  async function reload() {
     if (
-      inFlight.current ||
-      (dirty &&
-        !(await confirmDiscard(
-          "Load the saved email and discard these unsaved edits?",
-          { confirmLabel: "Reload" },
-        )))
+      dirty &&
+      !(await confirmDiscard(
+        "Discard unsaved email edits? Any previously saved draft remains available.",
+      ))
     ) {
       return;
     }
-    inFlight.current = true;
-    setBusy(true);
+    onClose();
+  }
+
+  async function reload() {
+    setError("");
     try {
       const fresh = await getRecruitmentEmails(candidateId);
       setData(fresh);
       setFields(fresh.draft?.fields ?? {});
       setPrefilledFromLast(false);
+      setCustomMode(false);
+      setCustomSubject("");
+      setCustomBody("");
       setNeedsReload(false);
-      setError("");
+      setActiveTab(fresh.draft ? "compose" : "history");
     } catch {
-      setError("Emails could not be reloaded. Please retry.");
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
+      setError("Could not reload email state. Please try again.");
     }
   }
 
+  const busy = busyAction !== null;
+  const visibleFields = draft ? visibleEmailFields(draft.field_definitions, fields) : [];
+  const customErrorId = `${uid}-custom-error`;
+
   return (
-    <>
-    <Dialog open onOpenChange={(open) => { if (!open) void close(); }}>
-      <DialogContent
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
-        onInteractOutside={(event) => {
-          if (busy) event.preventDefault();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Candidate emails · {name}</DialogTitle>
+    <Dialog open onOpenChange={(open) => !open && void close()}>
+      <DialogContent className="flex max-h-[90dvh] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b px-6 py-4 pr-12">
+          <DialogTitle className="flex items-center gap-2">
+            <Mail className="size-4 text-primary" aria-hidden="true" />
+            <span>Candidate Emails · {name}</span>
+          </DialogTitle>
           <DialogDescription>
-            Complete the details, review the live preview, and send or skip this email.
+            Stage emails are optional—send, save a draft, or skip at any time.
           </DialogDescription>
         </DialogHeader>
 
-        {!data && !error && <p role="status">Loading emails…</p>}
-        {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+          {!data && !error && (
+            <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+              Loading candidate emails…
+            </p>
+          )}
 
-        {data && (
-          <div className="space-y-4">
-            <div className="space-y-1 rounded-md border bg-muted/20 p-3 break-all text-sm">
-              <p>To: {data.recipient || "No candidate email address"}</p>
-              <p>CC: {data.cc ?? "None — HR is not copied outside production"}</p>
-              <p>Reply to: {data.reply_to}</p>
-            </div>
+          {data && (
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as "compose" | "history")}
+              className="space-y-4"
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="compose">
+                  Compose {draft ? "(1 pending)" : ""}
+                </TabsTrigger>
+                <TabsTrigger value="history">
+                  History ({data.history.length})
+                </TabsTrigger>
+              </TabsList>
 
-            {draft ? (
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void perform("send");
-                }}
-                className="space-y-4"
-              >
-                {prefilledFromLast && (
-                  <div className="flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <Sparkles className="h-3.5 w-3.5 text-primary" />
-                      Prefilled with your last details for this stage.
-                    </span>
-                    <Button
+              <TabsContent value="compose" className="space-y-4">
+                {!draft ? (
+                  <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    No email is awaiting review for the current stage. You can review past messages in the{" "}
+                    <button
                       type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-xs"
-                      onClick={() => {
-                        setFields({});
-                        setPrefilledFromLast(false);
-                      }}
+                      className="font-medium text-primary underline underline-offset-2"
+                      onClick={() => setActiveTab("history")}
                     >
-                      Clear
-                    </Button>
+                      History
+                    </button>{" "}
+                    tab.
                   </div>
-                )}
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {visibleEmailFields(draft.field_definitions, fields).map((field) => {
-                    const id = `email-${field.key}`;
-                    const props = {
-                      id,
-                      required: field.required,
-                      disabled: busy,
-                      value: String(fields[field.key] ?? ""),
-                      onChange: (
-                        event: React.ChangeEvent<
-                          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-                        >,
-                      ) => {
-                        setPrefilledFromLast(false);
-                        setFields((previous) => ({
-                          ...previous,
-                          [field.key]: event.target.value,
-                        }));
-                      },
-                    };
-                    return (
-                      <div
-                        key={field.key}
-                        className={`space-y-2 ${field.type === "textarea" || field.type === "url" ? "sm:col-span-2" : ""}`}
-                      >
-                        <Label htmlFor={id}>
-                          {field.label}
-                          {field.required ? " *" : ""}
-                        </Label>
-                        {field.type === "select" ? (
-                          <select
-                            {...props}
-                            className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-                          >
-                            <option value="">Select an option</option>
-                            {Object.entries(field.options ?? {}).map(([value, label]) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : field.type === "textarea" ? (
-                          <Textarea {...props} rows={3} maxLength={2000} />
-                        ) : (
-                          <Input
-                            {...props}
-                            type={field.type}
-                            min={field.type === "number" ? 1 : undefined}
-                            max={field.type === "number" ? 480 : undefined}
-                            step={field.type === "number" ? 1 : undefined}
-                            maxLength={2000}
-                            placeholder={field.type === "url" ? "https://…" : undefined}
-                          />
-                        )}
+                ) : (
+                  <div className="space-y-4">
+                    <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-1">
+                      <div>
+                        <span className="text-muted-foreground">To:</span>{" "}
+                        {data.recipient || "Add candidate email first"}
                       </div>
-                    );
-                  })}
-                </div>
-
-                {!!draft.field_definitions.length && (
-                  <p className="text-xs text-muted-foreground">
-                    All displayed fields are required to send. Drafts can be saved before they are complete.
-                  </p>
-                )}
-
-                <section aria-label="Email preview" className="space-y-3 rounded-md border p-4 text-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-                    <h3 className="font-semibold">
-                      {customMode ? customSubject || "Custom subject" : draft.subject}
-                    </h3>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={customMode ? "secondary" : "outline"}
-                      disabled={busy}
-                      onClick={toggleCustomMode}
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      {customMode ? "Use template" : "Customize wording"}
-                    </Button>
-                  </div>
-
-                  {customMode ? (
-                    <div className="space-y-3">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="candidate-custom-subject">Subject *</Label>
-                        <Input
-                          id="candidate-custom-subject"
-                          required
-                          maxLength={255}
-                          disabled={busy}
-                          value={customSubject}
-                          onChange={(e) => setCustomSubject(e.target.value)}
-                        />
+                      <div>
+                        <span className="text-muted-foreground">CC:</span>{" "}
+                        {data.cc || "None"}
                       </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="candidate-custom-body">Message *</Label>
-                        <Textarea
-                          id="candidate-custom-body"
-                          required
-                          rows={9}
-                          maxLength={20000}
-                          disabled={busy}
-                          value={customBody}
-                          onChange={(e) => setCustomBody(e.target.value)}
-                        />
-                      </div>
-                      {customInvalid && (
-                        <p className="text-xs text-destructive" role="alert">
-                          Replace all placeholders before sending.
-                        </p>
+                      {data.reply_to && (
+                        <div>
+                          <span className="text-muted-foreground">Reply to:</span> {data.reply_to}
+                        </div>
                       )}
                     </div>
-                  ) : (
-                    <p className="whitespace-pre-wrap break-words">{renderedBody}</p>
-                  )}
-                </section>
 
-                {data.signature_html && (
-                  <details aria-label="Email signature preview" className="space-y-2 border-t pt-3">
-                    <summary className="cursor-pointer text-sm font-medium">Preview signature</summary>
-                    <iframe
-                      title="Email signature preview"
-                      srcDoc={`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;background:#fff;overflow-wrap:anywhere}img{max-width:100%}</style></head><body>${data.signature_html}</body></html>`}
-                      sandbox=""
-                      referrerPolicy="no-referrer"
-                      className="h-48 w-full rounded-md border bg-white"
-                    />
-                  </details>
+                    {prefilledFromLast && !customMode && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-center justify-between gap-2 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs"
+                      >
+                        <span className="flex items-center gap-1.5 text-foreground">
+                          <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                          Prefilled with your last details for this stage — adjust if needed.
+                        </span>
+                        <button
+                          type="button"
+                          className="shrink-0 font-medium text-muted-foreground hover:text-foreground underline"
+                          onClick={() => {
+                            setFields({});
+                            setPrefilledFromLast(false);
+                          }}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
+
+                    {visibleFields.length > 0 && (
+                      <div className="space-y-3">
+                        {customMode ? (
+                          <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                            <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>
+                              Using custom wording — template fields are locked. Switch back to &ldquo;Use template&rdquo; to edit structured fields.
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            {visibleFields.map((field) => {
+                              const inputId = `${uid}-${field.key}`;
+                              return (
+                                <div key={field.key} className="space-y-1">
+                                  <Label htmlFor={inputId}>
+                                    {field.label}
+                                    {field.required ? " *" : ""}
+                                  </Label>
+                                  {field.type === "select" ? (
+                                    <Select
+                                      value={String(fields[field.key] ?? "")}
+                                      onValueChange={(value) => {
+                                        setPrefilledFromLast(false);
+                                        setFields((prev) => ({ ...prev, [field.key]: value }));
+                                      }}
+                                    >
+                                      <SelectTrigger id={inputId}>
+                                        <SelectValue placeholder="Choose…" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {Object.entries(field.options ?? {}).map(([val, label]) => (
+                                          <SelectItem key={val} value={val}>
+                                            {label}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  ) : field.type === "textarea" ? (
+                                    <Textarea
+                                      id={inputId}
+                                      rows={2}
+                                      required={field.required}
+                                      value={String(fields[field.key] ?? "")}
+                                      onChange={(e) => {
+                                        setPrefilledFromLast(false);
+                                        setFields((prev) => ({
+                                          ...prev,
+                                          [field.key]: e.target.value,
+                                        }));
+                                      }}
+                                    />
+                                  ) : (
+                                    <Input
+                                      id={inputId}
+                                      type={field.type}
+                                      required={field.required}
+                                      value={String(fields[field.key] ?? "")}
+                                      onChange={(e) => {
+                                        setPrefilledFromLast(false);
+                                        setFields((prev) => ({
+                                          ...prev,
+                                          [field.key]: e.target.value,
+                                        }));
+                                      }}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {customMode ? "Custom email wording" : "Email preview"}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 gap-1 px-2 text-xs"
+                          aria-pressed={customMode}
+                          onClick={() => void toggleCustomMode()}
+                        >
+                          <Edit3 className="size-3" aria-hidden="true" />
+                          {customMode ? "Use template" : "Customize wording"}
+                        </Button>
+                      </div>
+
+                      {customMode ? (
+                        <div className="space-y-2.5 rounded-md border bg-muted/20 p-3">
+                          <div className="space-y-1">
+                            <Label htmlFor={`${uid}-custom-subject`} className="text-xs">
+                              Subject
+                            </Label>
+                            <Input
+                              id={`${uid}-custom-subject`}
+                              value={customSubject}
+                              aria-invalid={customInvalid}
+                              aria-describedby={customInvalid ? customErrorId : undefined}
+                              onChange={(e) => setCustomSubject(e.target.value)}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label htmlFor={`${uid}-custom-body`} className="text-xs">
+                              Body
+                            </Label>
+                            <Textarea
+                              id={`${uid}-custom-body`}
+                              rows={8}
+                              value={customBody}
+                              aria-invalid={customInvalid}
+                              aria-describedby={customInvalid ? customErrorId : undefined}
+                              onChange={(e) => setCustomBody(e.target.value)}
+                            />
+                          </div>
+                          {customEmpty && (
+                            <p id={customErrorId} className="text-xs text-destructive" role="alert">
+                              Subject and body are both required.
+                            </p>
+                          )}
+                          {customPlaceholders && (
+                            <p id={customErrorId} className="text-xs text-destructive" role="alert">
+                              Replace all remaining placeholders (e.g. {"{{...}}"} or […]) before sending.
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="rounded-md border bg-muted/20 p-3 text-sm whitespace-pre-wrap">
+                          <p className="font-medium mb-2">{draft.subject}</p>
+                          <p>{renderedBody}</p>
+                        </div>
+                      )}
+                    </div>
+
+                    {data.signature_html && (
+                      <details className="rounded-md border p-3">
+                        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                          HR signature preview
+                        </summary>
+                        <iframe
+                          title="HR email signature preview"
+                          sandbox=""
+                          referrerPolicy="no-referrer"
+                          className="mt-2 h-40 w-full rounded-md border bg-white"
+                          srcDoc={`<!doctype html><html><body style="margin:0;padding:8px;background:#fff;color:#111;font-family:system-ui,sans-serif;font-size:13px;">${data.signature_html}</body></html>`}
+                        />
+                      </details>
+                    )}
+
+                    {!customMode && missingFieldLabels.length > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        Required before sending:{" "}
+                        <span className="font-medium text-foreground">
+                          {missingFieldLabels.join(", ")}
+                        </span>
+                      </p>
+                    )}
+                  </div>
                 )}
+              </TabsContent>
 
-                {!data.recipient && (
-                  <p role="alert" className="text-sm text-destructive">
-                    Add a candidate email address before sending. You can still save or skip this email.
+              <TabsContent value="history" className="space-y-2">
+                {data.history.length === 0 ? (
+                  <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    No recruitment emails have been sent or skipped for this applicant yet.
                   </p>
+                ) : (
+                  <div className="space-y-2">
+                    {data.history.map((item) => (
+                      <div key={item.id} className="rounded-md border p-3 text-xs space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium text-sm">{item.subject}</span>
+                          <Badge
+                            variant={item.status === "failed" ? "destructive" : "secondary"}
+                          >
+                            {item.status}
+                          </Badge>
+                        </div>
+                        <p className="text-muted-foreground">
+                          {item.sent_at
+                            ? `Sent ${new Date(item.sent_at).toLocaleString()}`
+                            : item.skipped_at
+                              ? `Skipped ${new Date(item.skipped_at).toLocaleString()}`
+                              : "Saved draft"}
+                          {item.sender?.name ? ` · ${item.sender.name}` : ""}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
                 )}
+              </TabsContent>
+            </Tabs>
+          )}
+        </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="submit"
-                    disabled={busy || needsReload || !data.recipient || !complete || customInvalid}
-                  >
-                    Send email
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy || needsReload}
-                    onClick={() => void perform("save")}
-                  >
-                    Save draft
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy || needsReload}
-                    onClick={() => void perform("skip")}
-                  >
-                    Skip email
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                No email is awaiting review. Messages become available after a matching recruitment decision.
+        {/* Sticky Footer */}
+        <div className="shrink-0 space-y-2 border-t bg-muted/20 px-6 py-3">
+          <div aria-live="polite" role="status" className="min-h-0">
+            {notice && (
+              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                {notice}
               </p>
             )}
-
-            <section aria-label="Email history" className="space-y-2 border-t pt-4">
-              <h3 className="text-sm font-semibold">Email history</h3>
-              {!data.history.length && (
-                <p className="text-sm text-muted-foreground">No candidate emails recorded yet.</p>
+          </div>
+          {error && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+              <span>{error}</span>
+              {needsReload && (
+                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => void reload()}>
+                  Reload
+                </Button>
               )}
-              {data.history.map((email) => (
-                <details key={email.id} className="border-b py-2 text-sm">
-                  <summary className="cursor-pointer break-words">
-                    {email.subject} ·{" "}
-                    {
-                      {
-                        draft: "Draft",
-                        skipped: "Skipped",
-                        sent: "Sent",
-                        failed: "Delivery failed",
-                        sending: "Sending — confirmation pending",
-                      }[email.status]
-                    }
-                  </summary>
-                  <div className="mt-2 space-y-2">
-                    <p className="break-all">To: {email.recipient || "No email address"}</p>
-                    <p className="text-muted-foreground">
-                      {email.sender.name} ·{" "}
-                      {new Date(email.sent_at ?? email.skipped_at ?? email.updated_at).toLocaleString(
-                        "en-GB",
-                        { timeZone: "Africa/Lagos" },
-                      )}
-                    </p>
-                    <p className="whitespace-pre-wrap break-words">{email.body}</p>
-                  </div>
-                </details>
-              ))}
-            </section>
-          </div>
-        )}
+            </div>
+          )}
 
-        {error && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-            {needsReload && (
-              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void reload()}>
-                Reload emails
-              </Button>
-            )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {draft && activeTab === "compose" && (
+                <>
+                  <Button
+                    type="button"
+                    disabled={busy || !complete || !data?.recipient || needsReload || customInvalid}
+                    onClick={() => void perform("send")}
+                  >
+                    {busyAction === "send" && <Loader2 className="animate-spin" />}
+                    {busyAction === "send" ? "Sending…" : "Send email"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy || needsReload || customMode}
+                    title={customMode ? "Custom wording is sent directly; switch to template to save a structured draft." : undefined}
+                    onClick={() => void perform("save")}
+                  >
+                    {busyAction === "save" && <Loader2 className="animate-spin" />}
+                    {busyAction === "save" ? "Saving…" : "Save draft"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-foreground"
+                    disabled={busy || needsReload}
+                    onClick={() => setSkipConfirmOpen(true)}
+                  >
+                    {busyAction === "skip" ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <SkipForward className="size-3.5" aria-hidden="true" />
+                    )}
+                    {busyAction === "skip" ? "Skipping…" : "Skip email"}
+                  </Button>
+                </>
+              )}
+            </div>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void close()}>
+              Close
+            </Button>
           </div>
-        )}
-
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => void close()}>
-            {dirty && !needsReload ? "Save and close" : "Close"}
-          </Button>
         </div>
       </DialogContent>
+
+      <AlertDialog open={skipConfirmOpen} onOpenChange={setSkipConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Skip stage email for {name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              No email will be sent for this stage, and the pending notification will be cleared. You can still advance the candidate regardless.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setSkipConfirmOpen(false);
+                void perform("skip");
+              }}
+            >
+              Skip email
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {discardDialog}
     </Dialog>
-    {discardDialog}
-    </>
   );
 }

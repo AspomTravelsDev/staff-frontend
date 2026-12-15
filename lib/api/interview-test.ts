@@ -161,6 +161,48 @@ export async function resendInterviewTestInvite(id: string): Promise<ActionResul
   };
 }
 
+export async function revokeInterviewTestSession(id: string): Promise<ActionResult<InterviewTestSession>> {
+  const response = await api.post<{ data: InterviewTestSession; message?: string }>(
+    `/api/recruitment/interview-tests/sessions/${id}/revoke`,
+    {}
+  );
+  if (!response.success) {
+    return {
+      success: false,
+      error: response.error?.error || "Could not revoke interview test invitation.",
+    };
+  }
+  revalidatePath("/hr/interview-tests");
+  return {
+    success: true,
+    data: response.data.data,
+    message: response.data.message,
+  };
+}
+
+export async function promoteInterviewTestSession(
+  id: string,
+  recruitmentRoleId: string
+): Promise<ActionResult<InterviewTestSession>> {
+  const response = await api.post<{ data: InterviewTestSession; message?: string }>(
+    `/api/recruitment/interview-tests/sessions/${id}/promote`,
+    { recruitment_role_id: recruitmentRoleId }
+  );
+  if (!response.success) {
+    return {
+      success: false,
+      error: response.error?.error || "Could not add applicant to recruitment role.",
+    };
+  }
+  revalidatePath("/hr/interview-tests");
+  revalidatePath("/hr/recruitment");
+  return {
+    success: true,
+    data: response.data.data,
+    message: response.data.message,
+  };
+}
+
 // --- Public Applicant Actions ---
 
 export async function fetchPublicInterviewTest(

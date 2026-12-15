@@ -137,6 +137,9 @@ export interface RecruitmentCandidate {
     state?: "draft" | "completed" | "skipped";
     passed?: boolean | null;
     started?: boolean;
+    interview_test_status?: "invited" | "reading" | "in_progress" | "submitted" | "graded" | "expired" | null;
+    interview_test_mcq_score?: number | null;
+    interview_test_mcq_max?: number | null;
     answered?: number;
     total?: number;
   };

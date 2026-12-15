@@ -44,7 +44,7 @@ export function SendInterviewTestDialog({
     roles.length > 0 ? "recruitment" : "standalone"
   );
   const [department, setDepartment] = useState(
-    templates[0]?.department ?? departments[0] ?? "Operations"
+    templates[0]?.department ?? departments[0] ?? ""
   );
   const [selectedRoleId, setSelectedRoleId] = useState<string>(roles[0]?.id ?? "");
   const [roleCandidates, setRoleCandidates] = useState<RecruitmentCandidate[]>([]);
@@ -169,7 +169,7 @@ export function SendInterviewTestDialog({
         <DialogHeader>
           <DialogTitle>Send Online Interview Test</DialogTitle>
           <DialogDescription>
-            Select an applicant and their proposed department. They will receive an email link to complete the timed test.
+            Select an applicant and their department or track. They will receive an email link to complete the timed test.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
@@ -208,9 +208,9 @@ export function SendInterviewTestDialog({
           {mode === "recruitment" && roles.length > 0 && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Recruitment role</Label>
+                <Label htmlFor="send-role">Recruitment role</Label>
                 <Select value={selectedRoleId} onValueChange={setSelectedRoleId}>
-                  <SelectTrigger>
+                  <SelectTrigger id="send-role">
                     <SelectValue placeholder="Select role" />
                   </SelectTrigger>
                   <SelectContent>
@@ -223,13 +223,13 @@ export function SendInterviewTestDialog({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Applicant</Label>
+                <Label htmlFor="send-candidate">Applicant</Label>
                 <Select
                   value={selectedCandidateId}
                   onValueChange={setSelectedCandidateId}
                   disabled={loadingCandidates || roleCandidates.length === 0}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="send-candidate">
                     <SelectValue
                       placeholder={
                         loadingCandidates
@@ -253,10 +253,10 @@ export function SendInterviewTestDialog({
           )}
 
           <div className="space-y-1.5">
-            <Label>Proposed department</Label>
+            <Label htmlFor="send-department">Department / Track</Label>
             <Select value={department} onValueChange={setDepartment}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select department" />
+              <SelectTrigger id="send-department">
+                <SelectValue placeholder="Select department or track" />
               </SelectTrigger>
               <SelectContent>
                 {allDepartments.map((dept) => {

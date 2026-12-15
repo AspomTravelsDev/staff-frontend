@@ -1,7 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { BookOpen, CheckCircle2, Clock, FileCheck2, Loader2, ShieldAlert } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -14,7 +25,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
+import { ComprehensionPassageContent } from "@/components/interview-tests/comprehension-passage";
 import {
   savePublicAnswers,
   startPublicQuestions,
@@ -22,6 +33,7 @@ import {
   submitPublicInterviewTest,
 } from "@/lib/api/interview-test";
 import type { PublicInterviewTestState } from "@/lib/types/interview-test";
+import { cn } from "@/lib/utils";
 
 function formatCountdown(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -34,6 +46,81 @@ function formatMinutesLabel(seconds: number): string {
   const mins = Math.max(1, Math.ceil(seconds / 60));
   return `${mins} minute${mins === 1 ? "" : "s"}`;
 }
+
+const CountdownBadge = memo(function CountdownBadge({
+  initialSeconds,
+  onExpire,
+  defaultTone = "primary",
+}: {
+  initialSeconds: number;
+  onExpire: () => void;
+  defaultTone?: "primary" | "amber";
+}) {
+  const [secondsLeft, setSecondsLeft] = useState<number>(Math.max(0, Math.floor(initialSeconds)));
+  const [announcement, setAnnouncement] = useState("");
+  const expiredRef = useRef(false);
+  const onExpireRef = useRef(onExpire);
+  onExpireRef.current = onExpire;
+
+  useEffect(() => {
+    setSecondsLeft(Math.max(0, Math.floor(initialSeconds)));
+    expiredRef.current = false;
+  }, [initialSeconds]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          if (!expiredRef.current) {
+            expiredRef.current = true;
+            onExpireRef.current();
+          }
+          return 0;
+        }
+        const next = prev - 1;
+        if (next === 300) setAnnouncement("5 minutes remaining");
+        else if (next === 120) setAnnouncement("2 minutes remaining");
+        else if (next === 60) setAnnouncement("1 minute remaining");
+        else if (next === 30) setAnnouncement("30 seconds remaining");
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const isCritical = secondsLeft < 30;
+  const isLow = !isCritical && secondsLeft < 120;
+
+  return (
+    <>
+      <div
+        className={cn(
+          "flex items-center gap-2 rounded-md border px-3 py-1.5 font-mono text-sm font-semibold tabular-nums transition-colors",
+          isCritical
+            ? "border-destructive/40 bg-destructive/10 text-destructive"
+            : isLow
+              ? "border-amber-300 bg-amber-500/10 text-amber-700 dark:border-amber-500/30 dark:text-amber-300"
+              : "bg-muted/60 text-foreground"
+        )}
+      >
+        <Clock
+          className={cn(
+            "size-4",
+            isCritical
+              ? "text-destructive"
+              : isLow || defaultTone === "amber"
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-primary"
+          )}
+        />
+        <span>{formatCountdown(secondsLeft)}</span>
+      </div>
+      <span className="sr-only" aria-live="polite">
+        {announcement}
+      </span>
+    </>
+  );
+});
 
 export function InterviewTestRunner({
   token,
@@ -49,84 +136,47 @@ export function InterviewTestRunner({
   const [writtenAnswers, setWrittenAnswers] = useState<Record<string, string>>(
     initialState.written_answers ?? {}
   );
-  const [readingSecondsLeft, setReadingSecondsLeft] = useState<number>(
-    initialState.reading_remaining_seconds ?? 0
-  );
-  const [testSecondsLeft, setTestSecondsLeft] = useState<number>(
-    initialState.test_remaining_seconds ?? 0
-  );
   const [busy, setBusy] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState("");
 
   const latestAnswers = useRef({ mcqAnswers, writtenAnswers });
   latestAnswers.current = { mcqAnswers, writtenAnswers };
-  const autoTriggered = useRef({ reading: false, submit: false });
+  const hasEditedRef = useRef(false);
 
   function applyState(next: PublicInterviewTestState) {
     setState(next);
-    if (next.reading_remaining_seconds !== null) {
-      setReadingSecondsLeft(next.reading_remaining_seconds);
-    }
-    if (next.test_remaining_seconds !== null) {
-      setTestSecondsLeft(next.test_remaining_seconds);
-    }
-    if (next.status === "in_progress") {
+    if (next.status !== "in_progress") {
+      hasEditedRef.current = false;
+      setSaveStatus("idle");
+    } else {
       setMcqAnswers((prev) => ({ ...(next.mcq_answers ?? {}), ...prev }));
       setWrittenAnswers((prev) => ({ ...(next.written_answers ?? {}), ...prev }));
     }
   }
 
-  // Reading countdown timer
+  // Warn before closing or refreshing while a timed phase is active
   useEffect(() => {
-    if (state.status !== "reading") return;
-    autoTriggered.current.reading = false;
-    const interval = setInterval(() => {
-      setReadingSecondsLeft((prev) => {
-        if (prev <= 1) {
-          if (!autoTriggered.current.reading) {
-            autoTriggered.current.reading = true;
-            void handleProceedToQuestions();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (state.status !== "reading" && state.status !== "in_progress") return;
+    function handleBeforeUnload(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [state.status]);
 
-  // Test countdown timer
+  // Debounced autosave while in_progress (skips initial mount until first edit)
   useEffect(() => {
-    if (state.status !== "in_progress") return;
-    autoTriggered.current.submit = false;
-    const interval = setInterval(() => {
-      setTestSecondsLeft((prev) => {
-        if (prev <= 1) {
-          if (!autoTriggered.current.submit) {
-            autoTriggered.current.submit = true;
-            void handleSubmit(true);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.status]);
-
-  // Debounced autosave while in_progress
-  useEffect(() => {
-    if (state.status !== "in_progress") return;
+    if (state.status !== "in_progress" || !hasEditedRef.current) return;
     const timer = setTimeout(async () => {
-      setSaving(true);
-      await savePublicAnswers(token, {
+      setSaveStatus("saving");
+      const res = await savePublicAnswers(token, {
         mcq_answers: latestAnswers.current.mcqAnswers,
         written_answers: latestAnswers.current.writtenAnswers,
       });
-      setSaving(false);
+      setSaveStatus(res.success ? "saved" : "error");
     }, 1500);
     return () => clearTimeout(timer);
   }, [mcqAnswers, writtenAnswers, state.status, token]);
@@ -155,10 +205,8 @@ export function InterviewTestRunner({
     applyState(result.data);
   }
 
-  async function handleSubmit(isAuto = false) {
-    if (!isAuto && !window.confirm("Submit your test now? You will not be able to edit your answers after submitting.")) {
-      return;
-    }
+  async function handleSubmit() {
+    setConfirmOpen(false);
     setBusy(true);
     setError("");
     const result = await submitPublicInterviewTest(token, {
@@ -179,7 +227,9 @@ export function InterviewTestRunner({
         <CardHeader>
           <div className="flex items-center gap-2 text-destructive">
             <ShieldAlert className="size-5" />
-            <CardTitle>Interview Test Link Expired</CardTitle>
+            <CardTitle>
+              <h1 className="text-xl font-semibold">Interview Test Link Expired</h1>
+            </CardTitle>
           </div>
           <CardDescription>
             This test link for {state.department} has expired. Please contact ASPOM HR if you need a new invitation.
@@ -193,10 +243,12 @@ export function InterviewTestRunner({
     return (
       <Card>
         <CardHeader className="text-center">
-          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="size-7" />
           </div>
-          <CardTitle>Test Submitted</CardTitle>
+          <CardTitle>
+            <h1 className="text-xl font-semibold">Test Submitted</h1>
+          </CardTitle>
           <CardDescription>
             Thank you, {state.applicant_name}. Your responses for the{" "}
             <span className="font-medium text-foreground">{state.department}</span>{" "}
@@ -220,7 +272,9 @@ export function InterviewTestRunner({
             <Badge variant="secondary">{state.department}</Badge>
             <span className="text-xs text-muted-foreground">Applicant: {state.applicant_name}</span>
           </div>
-          <CardTitle className="mt-2 text-2xl">{state.title}</CardTitle>
+          <CardTitle>
+            <h1 className="mt-2 text-2xl font-bold">{state.title}</h1>
+          </CardTitle>
           <CardDescription>
             {state.instructions ||
               "Read the comprehension material carefully within the allotted time, then proceed to answer the questions."}
@@ -266,23 +320,24 @@ export function InterviewTestRunner({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <Badge variant="secondary">{state.department}</Badge>
-              <CardTitle className="mt-2">
-                {state.comprehension_title || "Reading Material"}
+              <CardTitle>
+                <h1 className="mt-2 text-xl font-bold">
+                  {state.comprehension_title || "Reading Material"}
+                </h1>
               </CardTitle>
               <CardDescription>
                 Study this passage carefully. It will be hidden once you proceed to the questions or when the timer ends.
               </CardDescription>
             </div>
-            <div className="flex items-center gap-2 rounded-md border bg-muted/50 px-3 py-2 font-mono text-sm font-semibold tabular-nums">
-              <Clock className="size-4 text-amber-600" />
-              <span>{formatCountdown(readingSecondsLeft)}</span>
-            </div>
+            <CountdownBadge
+              initialSeconds={state.reading_remaining_seconds ?? 0}
+              onExpire={() => void handleProceedToQuestions()}
+              defaultTone="amber"
+            />
           </div>
         </CardHeader>
         <CardContent className="pt-6">
-          <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap leading-relaxed text-foreground">
-            {state.comprehension_passage}
-          </div>
+          <ComprehensionPassageContent content={state.comprehension_passage ?? ""} />
           {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
         </CardContent>
         <CardFooter className="justify-end border-t pt-4">
@@ -296,21 +351,47 @@ export function InterviewTestRunner({
   }
 
   // in_progress
+  const totalQuestions = state.mcq_questions.length + state.written_questions.length;
+  const answeredMcqCount = state.mcq_questions.filter(
+    (q) => mcqAnswers[q.id] !== undefined
+  ).length;
+  const answeredWrittenCount = state.written_questions.filter(
+    (q) => (writtenAnswers[q.id] ?? "").trim().length > 0
+  ).length;
+  const answeredCount = answeredMcqCount + answeredWrittenCount;
+  const unansweredCount = Math.max(0, totalQuestions - answeredCount);
+
   return (
     <div className="space-y-6">
       <Card className="sticky top-4 z-10 border-primary/20 shadow-sm">
         <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
-            <p className="text-sm font-semibold">{state.title}</p>
+            <h1 className="text-sm font-semibold">{state.title}</h1>
             <p className="text-xs text-muted-foreground">
-              {state.department} · {state.applicant_name}
-              {saving ? " · Saving draft…" : ""}
+              {state.department} · {state.applicant_name} ·{" "}
+              <span className="tabular-nums font-medium text-foreground">
+                {answeredCount} / {totalQuestions} answered
+              </span>
+            </p>
+            <p
+              role="status"
+              aria-live="polite"
+              className={cn(
+                "text-[11px]",
+                saveStatus === "error"
+                  ? "text-destructive"
+                  : "text-muted-foreground"
+              )}
+            >
+              {saveStatus === "saving" && "Saving draft…"}
+              {saveStatus === "saved" && "Draft saved"}
+              {saveStatus === "error" && "Draft save failed — answers will still submit"}
             </p>
           </div>
-          <div className="flex items-center gap-2 rounded-md border bg-muted/60 px-3 py-1.5 font-mono text-sm font-semibold tabular-nums">
-            <Clock className="size-4 text-primary" />
-            <span>{formatCountdown(testSecondsLeft)}</span>
-          </div>
+          <CountdownBadge
+            initialSeconds={state.test_remaining_seconds ?? 0}
+            onExpire={() => void handleSubmit()}
+          />
         </CardContent>
       </Card>
 
@@ -329,26 +410,33 @@ export function InterviewTestRunner({
                     <p className="text-sm font-medium leading-relaxed">
                       {index + 1}. {q.question}
                     </p>
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                       {q.points} pt{q.points === 1 ? "" : "s"}
                     </span>
                   </div>
                   <RadioGroup
                     value={selected !== undefined ? String(selected) : ""}
-                    onValueChange={(value) =>
-                      setMcqAnswers((prev) => ({ ...prev, [q.id]: Number(value) }))
-                    }
+                    onValueChange={(value) => {
+                      hasEditedRef.current = true;
+                      setMcqAnswers((prev) => ({ ...prev, [q.id]: Number(value) }));
+                    }}
                     className="space-y-2"
                   >
                     {q.options.map((option, optIdx) => {
                       const inputId = `${q.id}-opt-${optIdx}`;
+                      const isSelected = selected === optIdx;
                       return (
-                        <div key={inputId} className="flex items-center space-x-2.5">
+                        <Label
+                          key={inputId}
+                          htmlFor={inputId}
+                          className={cn(
+                            "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 font-normal transition-colors hover:bg-muted/50",
+                            isSelected && "border-primary bg-primary/5"
+                          )}
+                        >
                           <RadioGroupItem value={String(optIdx)} id={inputId} />
-                          <Label htmlFor={inputId} className="cursor-pointer font-normal">
-                            {option}
-                          </Label>
-                        </div>
+                          <span className="leading-snug">{option}</span>
+                        </Label>
                       );
                     })}
                   </RadioGroup>
@@ -372,7 +460,7 @@ export function InterviewTestRunner({
                   <Label htmlFor={`written-${q.id}`} className="text-sm font-medium leading-relaxed">
                     {index + 1}. {q.question}
                   </Label>
-                  <span className="shrink-0 text-xs text-muted-foreground">
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     Max {q.max_points} pts
                   </span>
                 </div>
@@ -380,9 +468,10 @@ export function InterviewTestRunner({
                   id={`written-${q.id}`}
                   rows={5}
                   value={writtenAnswers[q.id] ?? ""}
-                  onChange={(event) =>
-                    setWrittenAnswers((prev) => ({ ...prev, [q.id]: event.target.value }))
-                  }
+                  onChange={(event) => {
+                    hasEditedRef.current = true;
+                    setWrittenAnswers((prev) => ({ ...prev, [q.id]: event.target.value }));
+                  }}
                   placeholder="Write your response here..."
                 />
               </div>
@@ -394,11 +483,37 @@ export function InterviewTestRunner({
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
       <div className="flex justify-end">
-        <Button size="lg" disabled={busy} onClick={() => void handleSubmit(false)}>
+        <Button size="lg" disabled={busy} onClick={() => setConfirmOpen(true)}>
           {busy && <Loader2 className="animate-spin" />}
           Submit test
         </Button>
       </div>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Submit your interview test?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have answered{" "}
+              <span className="font-medium text-foreground">
+                {answeredCount} of {totalQuestions}
+              </span>{" "}
+              questions.
+              {unansweredCount > 0
+                ? ` You still have ${unansweredCount} unanswered question${unansweredCount === 1 ? "" : "s"}.`
+                : " All questions have been answered."}{" "}
+              You will not be able to edit your answers after submitting.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Review answers</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void handleSubmit()}>
+              {busy && <Loader2 className="animate-spin" />}
+              Submit test
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
