@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { uploadProfileImage } from "@/app/(admin)/my/profile/actions";
 import { Loader2, Upload } from "lucide-react";
@@ -17,6 +18,7 @@ interface AvatarUploadProps {
 }
 
 export function AvatarUpload({ user, initials }: AvatarUploadProps) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -39,6 +41,7 @@ export function AvatarUpload({ user, initials }: AvatarUploadProps) {
           toast.error(result.error);
         } else {
           toast.success("Profile picture updated");
+          router.refresh();
         }
       } catch (error) {
         toast.error("Something went wrong");

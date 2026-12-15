@@ -1,19 +1,23 @@
 "use client";
 
 import { useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { updateProfile } from "@/app/(admin)/my/profile/actions";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { getStaffProfileCompleteness } from "@/lib/utils/staff-profile-completeness";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { CalendarIcon, Loader2 } from "lucide-react";
@@ -57,6 +61,7 @@ interface ProfileFormProps {
 }
 
 export function ProfileForm({ user }: ProfileFormProps) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   const normalizeDateValue = (value: string | null | undefined) => {
@@ -121,12 +126,42 @@ export function ProfileForm({ user }: ProfileFormProps) {
           toast.error(result.error);
         } else {
           toast.success("Profile updated successfully");
+          router.refresh();
         }
       } catch {
         toast.error("Something went wrong");
       }
     });
   }
+
+  const watchedValues = form.watch();
+  const liveCompleteness = getStaffProfileCompleteness({
+    image_url: user.image_url,
+    staff_id: watchedValues.staff_id,
+    phone: watchedValues.phone,
+    mobile_phone: watchedValues.mobile_phone,
+    tax_id: watchedValues.tax_id,
+    is_department_account: user.is_department_account,
+    role: user.role,
+    roles: user.roles,
+    secondary_roles: user.secondary_roles,
+    department: user.department,
+  });
+
+  const renderFieldStatusBadge = (
+    key: "phone" | "mobile_phone" | "staff_id" | "tax_id",
+  ) => {
+    const check = liveCompleteness.checksByKey[key];
+    if (check.ok || !check.issue) return null;
+    return (
+      <Badge
+        variant="outline"
+        className="ml-2 border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-800 dark:text-amber-300"
+      >
+        {check.issue.reason === "invalid_format" ? "Use ASP0123 format" : "Missing"}
+      </Badge>
+    );
+  };
 
   return (
     <Form {...form}>
@@ -170,7 +205,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
               name="phone"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Work Phone Number</FormLabel>
+                  <FormLabel className="flex items-center">
+                    Work Phone Number
+                    {renderFieldStatusBadge("phone")}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       placeholder="+1234567890"
@@ -188,7 +226,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
               name="mobile_phone"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Mobile Phone Number</FormLabel>
+                  <FormLabel className="flex items-center">
+                    Mobile Phone Number
+                    {renderFieldStatusBadge("mobile_phone")}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       placeholder="+1234567890"
@@ -265,14 +306,20 @@ export function ProfileForm({ user }: ProfileFormProps) {
               name="staff_id"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Staff ID</FormLabel>
+                  <FormLabel className="flex items-center">
+                    Staff ID
+                    {renderFieldStatusBadge("staff_id")}
+                  </FormLabel>
                   <FormControl>
                     <Input
-                      placeholder="EMP001"
+                      placeholder="ASP0123"
                       {...field}
                       value={field.value || ""}
                     />
                   </FormControl>
+                  <FormDescription>
+                    Expected format: ASP followed by 4 digits (e.g., ASP0123).
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -283,7 +330,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
               name="tax_id"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Tax ID / TIN</FormLabel>
+                  <FormLabel className="flex items-center">
+                    Tax ID / TIN
+                    {renderFieldStatusBadge("tax_id")}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       placeholder="TIN-12345"

@@ -3,11 +3,17 @@
 import { EmployeeStatsCards } from "./employee-stats";
 import { EmployeeTable } from "./employee-table";
 import { EmployeeFilters, FilterValues } from "./employee-filters";
+import { EmployeeMissingInfoPanel } from "./employee-missing-info-panel";
 import { useState, useMemo } from "react";
 import type { Employee, EmployeeStats } from "@/lib/api/employees";
 import { TableExportButton } from "@/components/ui/table-export-button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { AlertTriangle, Users } from "lucide-react";
 import { formatLagosDate } from "@/lib/utils/attendance";
 import { formatEmployeeDuration } from "@/lib/utils/employee-duration";
+import { getStaffProfileCompleteness } from "@/lib/utils/staff-profile-completeness";
 import {
   type RoleOption,
   USER_EXIT_TYPE_LABELS,
@@ -33,6 +39,7 @@ export function EmployeeListContent({
   roleToDepartment,
   blacklist = false,
 }: EmployeeListContentProps) {
+  const [activeTab, setActiveTab] = useState<"all" | "missing-info">("all");
   const [filters, setFilters] = useState<FilterValues>({
     status: "all",
     exit_type: "all",
@@ -43,6 +50,16 @@ export function EmployeeListContent({
     sortOrder: "asc",
     joined_this_month: false,
   });
+
+  const activeIncompleteCount = useMemo(
+    () =>
+      employees.filter(
+        (employee) =>
+          employee.status === "Active" &&
+          getStaffProfileCompleteness(employee).issueCount > 0,
+      ).length,
+    [employees],
+  );
 
   // Extract unique departments
   const departments = useMemo(() => {
@@ -188,42 +205,134 @@ export function EmployeeListContent({
     },
   ];
 
+  if (blacklist) {
+    return (
+      <>
+        <EmployeeFilters
+          filters={filters}
+          onFiltersChange={setFilters}
+          departments={departments}
+        >
+          <div className="flex shrink-0 items-center">
+            {filteredAndSortedEmployees.length > 0 && (
+              <TableExportButton
+                data={filteredAndSortedEmployees}
+                columns={exportColumns}
+                filename={`Staff_Blacklist_${new Date().toISOString().split("T")[0]}.csv`}
+              />
+            )}
+          </div>
+        </EmployeeFilters>
+
+        <EmployeeTable
+          blacklist={blacklist}
+          employees={filteredAndSortedEmployees}
+          roleOptions={roleOptions}
+          departments={departmentsForEditor}
+          roleToDepartment={roleToDepartment}
+        />
+      </>
+    );
+  }
+
   return (
-    <>
-      {/* Stats Cards */}
-      {!blacklist && <EmployeeStatsCards
-        stats={stats}
-        employees={employees}
-        asOf={headcountAsOf}
-        onSelect={selectStatFilter}
-        activeFilter={activeStatFilter}
-      />}
-
-      {/* Filters and Actions */}
-      <EmployeeFilters
-        filters={filters}
-        onFiltersChange={setFilters}
-        departments={departments}
-      >
-        <div className="flex shrink-0 items-center">
-          {filteredAndSortedEmployees.length > 0 && (
-            <TableExportButton
-              data={filteredAndSortedEmployees}
-              columns={exportColumns}
-              filename={`${blacklist ? "Staff_Blacklist" : "Employee_List"}_${new Date().toISOString().split("T")[0]}.csv`}
+    <Tabs
+      value={activeTab}
+      onValueChange={(value) => setActiveTab(value as "all" | "missing-info")}
+      className="space-y-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <TabsList>
+          <TabsTrigger value="all" className="gap-2">
+            <Users className="h-4 w-4" />
+            All Employees
+            <Badge variant="secondary" className="ml-0.5 tabular-nums">
+              {employees.length}
+            </Badge>
+          </TabsTrigger>
+          <TabsTrigger value="missing-info" className="gap-2">
+            <AlertTriangle
+              className={
+                activeIncompleteCount > 0
+                  ? "h-4 w-4 text-amber-600 dark:text-amber-400"
+                  : "h-4 w-4"
+              }
             />
-          )}
-        </div>
-      </EmployeeFilters>
+            Incomplete Profiles
+            {activeIncompleteCount > 0 && (
+              <Badge className="ml-0.5 bg-amber-500/15 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 tabular-nums">
+                {activeIncompleteCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Employee Table - Instant updates, no loading */}
-      <EmployeeTable
-        blacklist={blacklist}
-        employees={filteredAndSortedEmployees}
-        roleOptions={roleOptions}
-        departments={departmentsForEditor}
-        roleToDepartment={roleToDepartment}
-      />
-    </>
+        {activeTab === "all" && activeIncompleteCount > 0 && (
+          <div className="flex items-center gap-3 rounded-lg border border-amber-500/35 bg-amber-500/8 px-3 py-1.5 text-xs">
+            <span className="text-amber-900 dark:text-amber-200">
+              <strong className="font-semibold">{activeIncompleteCount}</strong>{" "}
+              active {activeIncompleteCount === 1 ? "staff has" : "staff have"}{" "}
+              missing or invalid profile info
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setActiveTab("missing-info")}
+              className="h-7 border-amber-500/40 bg-background/80 px-2.5 text-xs"
+            >
+              Review
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <TabsContent value="all" className="space-y-4">
+        {/* Stats Cards */}
+        <EmployeeStatsCards
+          stats={stats}
+          employees={employees}
+          asOf={headcountAsOf}
+          onSelect={selectStatFilter}
+          activeFilter={activeStatFilter}
+        />
+
+        {/* Filters and Actions */}
+        <EmployeeFilters
+          filters={filters}
+          onFiltersChange={setFilters}
+          departments={departments}
+        >
+          <div className="flex shrink-0 items-center">
+            {filteredAndSortedEmployees.length > 0 && (
+              <TableExportButton
+                data={filteredAndSortedEmployees}
+                columns={exportColumns}
+                filename={`Employee_List_${new Date().toISOString().split("T")[0]}.csv`}
+              />
+            )}
+          </div>
+        </EmployeeFilters>
+
+        {/* Employee Table - Instant updates, no loading */}
+        <EmployeeTable
+          blacklist={false}
+          employees={filteredAndSortedEmployees}
+          roleOptions={roleOptions}
+          departments={departmentsForEditor}
+          roleToDepartment={roleToDepartment}
+        />
+      </TabsContent>
+
+      <TabsContent value="missing-info" className="space-y-4">
+        <EmployeeMissingInfoPanel
+          employees={employees}
+          departments={departments}
+          roleOptions={roleOptions}
+          departmentsForEditor={departmentsForEditor}
+          roleToDepartment={roleToDepartment}
+        />
+      </TabsContent>
+    </Tabs>
   );
 }
