@@ -16,6 +16,7 @@ import { getNavigationForUser, NavItem } from "@/lib/navigation";
 import Link from "next/link";
 import { getTodayCelebrations } from "@/lib/api/employees";
 import { PushNotificationSettings } from "@/components/pwa/push-notification-settings";
+import { HeaderBreadcrumbs } from "@/components/header-breadcrumbs";
 
 
 export const SiteHeader = () => {
@@ -246,16 +247,17 @@ export const SiteHeader = () => {
   }, [notifications, todayAnniversaries.length, todayBirthdays.length, totalNotifications, user]);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80 border-b">
-      <div className="flex items-center gap-2 px-4">
-        <SidebarTrigger className="-ml-1" />
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80 border-b px-4">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <SidebarTrigger className="-ml-1 shrink-0" />
         <Separator
           orientation="vertical"
-          className="mr-2 data-[orientation=vertical]:h-4"
+          className="mr-1 shrink-0 data-[orientation=vertical]:h-4"
         />
+        <HeaderBreadcrumbs navItems={allNavItems} />
       </div>
 
-      <div className="flex items-center justify-end w-full pr-8">
+      <div className="flex shrink-0 items-center justify-end pr-2 sm:pr-4">
         <div className="flex items-center gap-8">
           <div className="flex items-center gap-5">
             {/* Clock In Widget */}
