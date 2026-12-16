@@ -125,6 +125,7 @@ export default async function ProfilePage() {
             mentor={user.mentor}
             mentees={user.mentees}
             isExempt={isExempt}
+            mentorNotApplicable={Boolean(user.mentor_not_applicable)}
           />
           <AwardsCard awards={awards} />
         </div>

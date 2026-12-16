@@ -181,6 +181,7 @@ export interface User {
     id: string;
     staff_id: string;
     mentor_id?: string | null;
+    mentor_not_applicable?: boolean;
     mentor?: StaffSummary | null;
     mentees?: StaffSummary[];
     tax_id: string | null;

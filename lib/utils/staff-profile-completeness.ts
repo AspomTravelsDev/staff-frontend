@@ -22,7 +22,9 @@ export interface ProfileCompletable {
   mobile_phone?: string | null;
   image_url?: string | null;
   tax_id?: string | null;
+  contract_type?: string | null;
   mentor_id?: string | null;
+  mentor_not_applicable?: boolean | null;
   is_department_account?: boolean | null;
   role?: string | null;
   secondary_roles?: string[] | null;
@@ -157,6 +159,9 @@ function evaluateField(
       return null;
     }
     case "tax_id": {
+      if (record.contract_type?.trim().toLowerCase() !== "full_time") {
+        return null;
+      }
       if (!record.tax_id?.trim()) {
         return {
           key,
@@ -169,6 +174,9 @@ function evaluateField(
       return null;
     }
     case "mentor": {
+      if (record.mentor_not_applicable) {
+        return null;
+      }
       if (!record.mentor_id?.trim()) {
         return {
           key,

@@ -74,6 +74,7 @@ export function EmployeeListContent({
         (employee) =>
           employee.status === "Active" &&
           !isProfileCompletenessExempt(employee) &&
+          !employee.mentor_not_applicable &&
           !employee.mentor_id?.trim(),
       ).length,
     [employees],

@@ -17,6 +17,7 @@ interface MentorshipCardProps {
   mentor?: StaffSummary | null;
   mentees?: StaffSummary[];
   isExempt?: boolean;
+  mentorNotApplicable?: boolean;
 }
 
 function PersonContactRows({ person }: { person: StaffSummary }) {
@@ -70,8 +71,9 @@ export function MentorshipCard({
   mentor,
   mentees = [],
   isExempt = false,
+  mentorNotApplicable = false,
 }: MentorshipCardProps) {
-  if (!mentor && mentees.length === 0 && isExempt) {
+  if (!mentor && mentees.length === 0 && (isExempt || mentorNotApplicable)) {
     return null;
   }
 
@@ -138,7 +140,7 @@ export function MentorshipCard({
             </div>
           </div>
         ) : (
-          !isExempt && (
+          !isExempt && !mentorNotApplicable && (
             <div className="rounded-lg border border-dashed bg-muted/20 px-3 py-4 text-center">
               <p className="text-sm font-medium">No mentor assigned yet</p>
               <p className="mt-0.5 text-xs text-muted-foreground">

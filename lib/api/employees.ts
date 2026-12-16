@@ -44,6 +44,7 @@ export interface Employee {
     gross_pay: string;
     image_url: string | null;
     mentor_id?: string | null;
+    mentor_not_applicable?: boolean;
     mentor?: StaffSummary | null;
     mentees?: StaffSummary[];
 }
@@ -123,6 +124,7 @@ function mapUserToEmployee(user: User): Employee {
         gross_pay: user.gross_pay,
         image_url: user.image_url,
         mentor_id: user.mentor_id ?? null,
+        mentor_not_applicable: Boolean(user.mentor_not_applicable),
         mentor: user.mentor ?? null,
         mentees: user.mentees ?? [],
     };
@@ -312,6 +314,7 @@ export interface UpdateUserRequest {
     date_joined?: string | null; // ISO date string (YYYY-MM-DD)
     dob?: string | null;
     mentor_id?: string | null;
+    mentor_not_applicable?: boolean;
 }
 
 export interface EmployeeContractPeriodInput {

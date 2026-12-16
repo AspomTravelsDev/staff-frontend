@@ -52,12 +52,12 @@ export function EmployeeMentorshipsPanel({
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<
-    "all" | "unassigned" | "assigned"
+    "all" | "unassigned" | "assigned" | "not_assigned"
   >("all");
   const [viewMode, setViewMode] = useState<"staff" | "mentors">("staff");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [optimisticMentors, setOptimisticMentors] = useState<
-    Record<string, string | null>
+    Record<string, { mentorId: string | null; notApplicable: boolean }>
   >({});
 
   // Eligible mentors: any active non-department staff (including management)
@@ -90,22 +90,29 @@ export function EmployeeMentorshipsPanel({
             emp.status === "Active" && !isProfileCompletenessExempt(emp),
         )
         .map((emp) => {
-          const mentorId =
-            emp.id in optimisticMentors
-              ? optimisticMentors[emp.id]
+          const override = optimisticMentors[emp.id];
+          const mentorNotApplicable = override
+            ? override.notApplicable
+            : Boolean(emp.mentor_not_applicable);
+          const mentorId = override
+            ? override.mentorId
+            : mentorNotApplicable
+              ? null
               : emp.mentor_id ?? null;
           const mentor = mentorId ? employeeById.get(mentorId) ?? null : null;
           return {
             employee: emp,
             mentorId,
             mentor,
+            mentorNotApplicable,
           };
         })
         .sort((a, b) => {
-          // Unassigned first, then alphabetical
-          const aMissing = a.mentorId ? 1 : 0;
-          const bMissing = b.mentorId ? 1 : 0;
-          if (aMissing !== bMissing) return aMissing - bMissing;
+          // Truly unassigned first, then assigned, then Not Assigned (exempt)
+          const rank = (item: { mentorId: string | null; mentorNotApplicable: boolean }) =>
+            item.mentorNotApplicable ? 2 : item.mentorId ? 1 : 0;
+          const diff = rank(a) - rank(b);
+          if (diff !== 0) return diff;
           return `${a.employee.firstName} ${a.employee.lastName}`.localeCompare(
             `${b.employee.firstName} ${b.employee.lastName}`,
           );
@@ -117,10 +124,15 @@ export function EmployeeMentorshipsPanel({
     () => scopedStaff.filter((s) => Boolean(s.mentorId)).length,
     [scopedStaff],
   );
-  const unassignedCount = scopedStaff.length - assignedCount;
+  const notAssignedCount = useMemo(
+    () => scopedStaff.filter((s) => s.mentorNotApplicable).length,
+    [scopedStaff],
+  );
+  const unassignedCount = scopedStaff.length - assignedCount - notAssignedCount;
+  const eligibleCount = scopedStaff.length - notAssignedCount;
   const coveragePercent =
-    scopedStaff.length > 0
-      ? Math.round((assignedCount / scopedStaff.length) * 100)
+    eligibleCount > 0
+      ? Math.round((assignedCount / eligibleCount) * 100)
       : 100;
 
   // Group mentees by mentor (across all active staff, including management mentors)
@@ -132,9 +144,11 @@ export function EmployeeMentorshipsPanel({
 
     for (const emp of employees) {
       if (emp.status !== "Active") continue;
-      const effectiveMentorId =
-        emp.id in optimisticMentors
-          ? optimisticMentors[emp.id]
+      const override = optimisticMentors[emp.id];
+      const effectiveMentorId = override
+        ? override.mentorId
+        : emp.mentor_not_applicable
+          ? null
           : emp.mentor_id ?? null;
       if (!effectiveMentorId) continue;
 
@@ -157,7 +171,7 @@ export function EmployeeMentorshipsPanel({
   const filteredStaff = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
 
-    return scopedStaff.filter(({ employee, mentorId, mentor }) => {
+    return scopedStaff.filter(({ employee, mentorId, mentor, mentorNotApplicable }) => {
       if (
         departmentFilter !== "all" &&
         employee.department !== departmentFilter
@@ -165,8 +179,9 @@ export function EmployeeMentorshipsPanel({
         return false;
       }
 
-      if (statusFilter === "unassigned" && mentorId) return false;
+      if (statusFilter === "unassigned" && (mentorId || mentorNotApplicable)) return false;
       if (statusFilter === "assigned" && !mentorId) return false;
+      if (statusFilter === "not_assigned" && !mentorNotApplicable) return false;
 
       if (query) {
         const fullName =
@@ -217,19 +232,28 @@ export function EmployeeMentorshipsPanel({
 
   const handleAssignMentor = async (
     employeeId: string,
-    nextMentorId: string | null,
+    selection: string,
   ) => {
-    const previous =
-      employeeId in optimisticMentors
-        ? optimisticMentors[employeeId]
-        : employeeById.get(employeeId)?.mentor_id ?? null;
+    const existingEmployee = employeeById.get(employeeId);
+    const previous = optimisticMentors[employeeId] ?? {
+      mentorId: existingEmployee?.mentor_id ?? null,
+      notApplicable: Boolean(existingEmployee?.mentor_not_applicable),
+    };
+
+    const next =
+      selection === "not_assigned"
+        ? { mentorId: null, notApplicable: true }
+        : selection === "none"
+          ? { mentorId: null, notApplicable: false }
+          : { mentorId: selection, notApplicable: false };
 
     setSavingId(employeeId);
-    setOptimisticMentors((prev) => ({ ...prev, [employeeId]: nextMentorId }));
+    setOptimisticMentors((prev) => ({ ...prev, [employeeId]: next }));
 
     try {
       const result = await updateUserAction(employeeId, {
-        mentor_id: nextMentorId,
+        mentor_id: next.mentorId,
+        mentor_not_applicable: next.notApplicable,
       });
 
       if (!result.success) {
@@ -239,7 +263,11 @@ export function EmployeeMentorshipsPanel({
       }
 
       toast.success(
-        nextMentorId ? "Mentor assigned successfully" : "Mentor removed",
+        next.notApplicable
+          ? "Mentor set to Not Assigned"
+          : next.mentorId
+            ? "Mentor assigned successfully"
+            : "Mentor removed",
       );
       router.refresh();
     } catch {
@@ -270,7 +298,9 @@ export function EmployeeMentorshipsPanel({
       key: (item: (typeof scopedStaff)[number]) =>
         item.mentor
           ? `${item.mentor.firstName} ${item.mentor.lastName}`.trim()
-          : "No mentor assigned",
+          : item.mentorNotApplicable
+            ? "Not Assigned"
+            : "No mentor assigned",
     },
     {
       header: "Mentor Staff ID",
@@ -298,7 +328,7 @@ export function EmployeeMentorshipsPanel({
                   {assignedCount}
                 </span>
                 <span className="text-sm text-muted-foreground">
-                  of {scopedStaff.length} staff have a mentor
+                  of {eligibleCount} staff have a mentor
                 </span>
               </div>
             </div>
@@ -435,10 +465,12 @@ export function EmployeeMentorshipsPanel({
             <Select
               value={statusFilter}
               onValueChange={(value) =>
-                setStatusFilter(value as "all" | "unassigned" | "assigned")
+                setStatusFilter(
+                  value as "all" | "unassigned" | "assigned" | "not_assigned",
+                )
               }
             >
-              <SelectTrigger className="h-9 w-[170px]">
+              <SelectTrigger className="h-9 w-[185px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -448,6 +480,9 @@ export function EmployeeMentorshipsPanel({
                 </SelectItem>
                 <SelectItem value="assigned">
                   Has mentor ({assignedCount})
+                </SelectItem>
+                <SelectItem value="not_assigned">
+                  Not Assigned ({notAssignedCount})
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -525,7 +560,7 @@ export function EmployeeMentorshipsPanel({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredStaff.map(({ employee, mentorId, mentor }) => {
+                {filteredStaff.map(({ employee, mentorId, mentor, mentorNotApplicable }) => {
                   const fullName =
                     `${employee.firstName} ${employee.lastName}`.trim() ||
                     employee.email;
@@ -573,6 +608,13 @@ export function EmployeeMentorshipsPanel({
                               {mentor.firstName} {mentor.lastName}
                             </span>
                           </div>
+                        ) : mentorNotApplicable ? (
+                          <Badge
+                            variant="outline"
+                            className="border-muted-foreground/30 bg-muted/50 text-muted-foreground"
+                          >
+                            Not Assigned
+                          </Badge>
                         ) : (
                           <Badge
                             variant="outline"
@@ -587,13 +629,14 @@ export function EmployeeMentorshipsPanel({
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <Select
-                            value={mentorId ?? "none"}
+                            value={
+                              mentorNotApplicable
+                                ? "not_assigned"
+                                : (mentorId ?? "none")
+                            }
                             disabled={isSaving}
                             onValueChange={(value) =>
-                              handleAssignMentor(
-                                employee.id,
-                                value === "none" ? null : value,
-                              )
+                              handleAssignMentor(employee.id, value)
                             }
                           >
                             <SelectTrigger className="h-9 w-full max-w-[260px]">
@@ -601,7 +644,10 @@ export function EmployeeMentorshipsPanel({
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="none">
-                                No mentor assigned
+                                Unassigned (needs mentor)
+                              </SelectItem>
+                              <SelectItem value="not_assigned">
+                                Not Assigned (not required)
                               </SelectItem>
                               {mentorCandidates
                                 .filter((c) => c.id !== employee.id)
@@ -721,7 +767,7 @@ export function EmployeeMentorshipsPanel({
                           variant="ghost"
                           size="sm"
                           disabled={isSaving}
-                          onClick={() => handleAssignMentor(mentee.id, null)}
+                          onClick={() => handleAssignMentor(mentee.id, "none")}
                           className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
                         >
                           {isSaving ? (
