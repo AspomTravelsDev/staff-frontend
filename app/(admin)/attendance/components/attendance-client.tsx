@@ -392,13 +392,37 @@ export function AttendanceClient({
         const singleEmp = exportEmployees[0];
         const employeeId = singleEmp.id;
         const record = attendanceMap.get(`${dateKey}_${employeeId}`);
-        const onApprovedLeave = approvedLeaves.some((leave) => leave.employeeId === employeeId && leave.startDate <= dateKey && dateKey < leave.endDate);
+        const leavePay = approvedLeavePayStatus(singleEmp, approvedLeaves, dateKey);
+        const onApprovedLeave = leavePay !== null;
         const onApprovedWfh = approvedWorkFromHome.some((request) => request.user_id === employeeId && request.start_date <= dateKey && dateKey <= request.end_date);
         const isFuture = Boolean(todayLagos && dateKey > todayLagos);
         const boundary = employmentBoundaryStatus(singleEmp, dateKey);
         const cds = isNyscCdsDay(singleEmp, dateKey);
-        if (onApprovedLeave || onApprovedWfh || record || (!isFuture && !boundary && !cds)) {
-          attendanceDayStatuses.push(onApprovedLeave ? "leave" : onApprovedWfh ? "work-from-home" : record?.isHalfDay ? "half-day" : record?.status === "Early" ? "on-time" : record?.status === "Late" ? "late" : record?.status === "Late (Permitted)" ? "late-permitted" : "absent");
+
+        if (onApprovedLeave) {
+          attendanceDayStatuses.push(leavePay === "Paid leave" ? "paid-leave" : "unpaid-leave");
+        } else if (onApprovedWfh) {
+          attendanceDayStatuses.push("work-from-home");
+        } else if (record) {
+          attendanceDayStatuses.push(
+            record.isHalfDay
+              ? "half-day"
+              : record.lateClockOutAt && record.status === "Early"
+                ? "late-clock-out"
+                : record.status === "Early"
+                  ? "on-time"
+                  : record.status === "Late"
+                    ? "late"
+                    : record.status === "Late (Permitted)"
+                      ? "late-permitted"
+                      : "absent",
+          );
+        } else if (!isFuture) {
+          if (boundary === "Not Joined") {
+            attendanceDayStatuses.push("not-joined");
+          } else if (!boundary) {
+            attendanceDayStatuses.push(cds ? "cds" : "absent");
+          }
         }
       }
 

@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { getNotifications } from "@/lib/api/notifications";
 import { NotificationsUpdater } from "@/components/notifications-updater";
 import { GlobalChatNotifications } from "@/components/chat/global-chat-notifications";
+import { GlobalPortalNotifications } from "@/components/global-portal-notifications";
 import { FloatingChatButton } from "@/components/chat/floating-chat-button";
 import { CheatsheetFloatingWidget } from "@/components/cheatsheet-floating-widget";
 import { MobileBottomNav } from "@/components/mobile-bottom-nav";
@@ -37,6 +38,7 @@ export default async function AdminLayout({
           <NotificationsBootstrap />
         </Suspense>
         <GlobalChatNotifications />
+        <GlobalPortalNotifications />
         <BreakLockOverlay />
         <SidebarProvider className="h-svh min-h-0 overflow-hidden">
           <AppSidebar />

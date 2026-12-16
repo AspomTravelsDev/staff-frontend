@@ -14,6 +14,11 @@ import {
   Package,
   Loader2,
   AlertCircle,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -340,6 +345,58 @@ export function CompanyInventory({
       ? (form.asset_kind as string)
       : CUSTOM_KIND_VALUE;
 
+  const sortBy = filters.sort_by || 'name';
+  const sortDir = filters.sort_dir === 'desc' ? 'desc' : 'asc';
+  const currentLimit = String(data.pagination.limit || filters.limit || '25');
+  const limitNum = Number(currentLimit) || 25;
+  const rangeStart =
+    data.pagination.total === 0
+      ? 0
+      : (data.pagination.page - 1) * limitNum + 1;
+  const rangeEnd = Math.min(
+    data.pagination.page * limitNum,
+    data.pagination.total,
+  );
+
+  function toggleSort(column: string) {
+    const nextDir =
+      sortBy === column && sortDir === 'asc' ? 'desc' : 'asc';
+    const next: Record<string, string> = { ...filters, sort_by: column, sort_dir: nextDir };
+    delete next.page;
+    navigate(next);
+  }
+
+  function renderSortIcon(column: string) {
+    if (sortBy !== column) {
+      return <ArrowUpDown className="ml-1.5 size-3.5 text-muted-foreground/60" />;
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp className="ml-1.5 size-3.5 text-foreground" />
+    ) : (
+      <ArrowDown className="ml-1.5 size-3.5 text-foreground" />
+    );
+  }
+
+  const pageNumbers = (() => {
+    const total = data.pagination.total_pages;
+    const current = data.pagination.page;
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, i) => i + 1);
+    }
+    const pages: (number | 'ellipsis-left' | 'ellipsis-right')[] = [1];
+    if (current > 3) pages.push('ellipsis-left');
+    for (
+      let p = Math.max(2, current - 1);
+      p <= Math.min(total - 1, current + 1);
+      p++
+    ) {
+      pages.push(p);
+    }
+    if (current < total - 2) pages.push('ellipsis-right');
+    pages.push(total);
+    return pages;
+  })();
+
   return (
     <div className="flex flex-1 flex-col gap-5 p-4 pt-0" aria-busy={pending}>
       {/* Page Header */}
@@ -468,18 +525,102 @@ export function CompanyInventory({
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
-                {[
-                  'Asset',
-                  'Type',
-                  'Status',
-                  'Allocated to',
-                  'Location',
-                  'Condition',
-                ].map((h) => (
-                  <TableHead key={h} className="px-4">
-                    {h}
-                  </TableHead>
-                ))}
+                <TableHead
+                  className="px-4"
+                  aria-sort={
+                    sortBy === 'name'
+                      ? sortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('name')}
+                    className="inline-flex items-center font-medium hover:text-foreground cursor-pointer"
+                  >
+                    Asset
+                    {renderSortIcon('name')}
+                  </button>
+                </TableHead>
+                <TableHead
+                  className="px-4"
+                  aria-sort={
+                    sortBy === 'asset_kind'
+                      ? sortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('asset_kind')}
+                    className="inline-flex items-center font-medium hover:text-foreground cursor-pointer"
+                  >
+                    Type
+                    {renderSortIcon('asset_kind')}
+                  </button>
+                </TableHead>
+                <TableHead
+                  className="px-4"
+                  aria-sort={
+                    sortBy === 'status'
+                      ? sortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('status')}
+                    className="inline-flex items-center font-medium hover:text-foreground cursor-pointer"
+                  >
+                    Status
+                    {renderSortIcon('status')}
+                  </button>
+                </TableHead>
+                <TableHead className="px-4">Allocated to</TableHead>
+                <TableHead
+                  className="px-4"
+                  aria-sort={
+                    sortBy === 'location'
+                      ? sortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('location')}
+                    className="inline-flex items-center font-medium hover:text-foreground cursor-pointer"
+                  >
+                    Location
+                    {renderSortIcon('location')}
+                  </button>
+                </TableHead>
+                <TableHead
+                  className="px-4"
+                  aria-sort={
+                    sortBy === 'condition_rating'
+                      ? sortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('condition_rating')}
+                    className="inline-flex items-center font-medium hover:text-foreground cursor-pointer"
+                  >
+                    Condition
+                    {renderSortIcon('condition_rating')}
+                  </button>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -591,26 +732,90 @@ export function CompanyInventory({
         </div>
       </div>
 
-      {/* Pagination */}
-      {data.pagination.total_pages > 1 && (
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground tabular-nums">
-            Page {data.pagination.page} of {data.pagination.total_pages}
+      {/* Pagination & Items per page */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            Showing {rangeStart}–{rangeEnd} of {data.pagination.total}{' '}
+            {data.pagination.total === 1 ? 'asset' : 'assets'}
           </span>
-          <div className="flex gap-2">
+
+          <div className="flex items-center gap-2">
+            <Label
+              htmlFor="company-inventory-page-size"
+              className="text-xs text-muted-foreground font-normal"
+            >
+              Rows per page
+            </Label>
+            <Select
+              value={currentLimit}
+              disabled={pending}
+              onValueChange={(value) => {
+                const next: Record<string, string> = { ...filters, limit: value };
+                delete next.page;
+                navigate(next);
+              }}
+            >
+              <SelectTrigger
+                id="company-inventory-page-size"
+                className="h-8 w-[76px] text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {['10', '25', '50', '100'].map((size) => (
+                  <SelectItem key={size} value={size}>
+                    {size}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {data.pagination.total_pages > 1 && (
+          <div className="flex flex-wrap items-center gap-1">
             <Button
               variant="outline"
               size="sm"
+              className="h-8 gap-1 px-2.5 text-xs"
               disabled={pending || data.pagination.page <= 1}
               onClick={() =>
                 navigate({ ...filters, page: String(data.pagination.page - 1) })
               }
             >
-              Previous
+              <ChevronLeft className="size-3.5" />
+              <span>Previous</span>
             </Button>
+
+            {pageNumbers.map((entry) =>
+              typeof entry === 'string' ? (
+                <span
+                  key={entry}
+                  className="px-1.5 text-xs text-muted-foreground"
+                >
+                  …
+                </span>
+              ) : (
+                <Button
+                  key={entry}
+                  variant={
+                    entry === data.pagination.page ? 'default' : 'outline'
+                  }
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => navigate({ ...filters, page: String(entry) })}
+                  className="h-8 min-w-8 px-2 text-xs tabular-nums"
+                >
+                  {entry}
+                </Button>
+              ),
+            )}
+
             <Button
               variant="outline"
               size="sm"
+              className="h-8 gap-1 px-2.5 text-xs"
               disabled={
                 pending || data.pagination.page >= data.pagination.total_pages
               }
@@ -618,11 +823,12 @@ export function CompanyInventory({
                 navigate({ ...filters, page: String(data.pagination.page + 1) })
               }
             >
-              Next
+              <span>Next</span>
+              <ChevronRight className="size-3.5" />
             </Button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Register / Edit & Details Sheet */}
       <Sheet

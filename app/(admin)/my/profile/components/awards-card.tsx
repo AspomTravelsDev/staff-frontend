@@ -20,7 +20,7 @@ export function AwardsCard({ awards }: AwardsCardProps) {
   const recentAwards = awards.slice(0, 3); // Show top 3
 
   return (
-    <Card className="flex flex-col h-full">
+    <Card className="flex flex-col">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <div className="space-y-1">
           <CardTitle>Recent Awards</CardTitle>

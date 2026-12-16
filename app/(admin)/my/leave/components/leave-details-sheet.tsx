@@ -100,6 +100,11 @@ export function LeaveDetailsSheet({
     }
   };
 
+  const getProxiedLeaveFileUrl = (url: string) => {
+    if (!url.startsWith("http")) return url;
+    return `/api/proxy-file?url=${encodeURIComponent(url)}&inline=true`;
+  };
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="sm:max-w-md overflow-y-auto px-4 pt-6">
@@ -200,7 +205,7 @@ export function LeaveDetailsSheet({
                         <FileText className="size-3.5 text-blue-500" /> Handover Note
                       </span>
                       <Button variant="outline" size="sm" asChild className="h-7 text-xs gap-1">
-                        <a href={leave.handoverNoteUrl} target="_blank" rel="noopener noreferrer">
+                        <a href={getProxiedLeaveFileUrl(leave.handoverNoteUrl)} target="_blank" rel="noopener noreferrer">
                           View File <ExternalLink className="size-3" />
                         </a>
                       </Button>
@@ -212,7 +217,7 @@ export function LeaveDetailsSheet({
                         <Paperclip className="size-3.5 text-green-500" /> Supporting Evidence
                       </span>
                       <Button variant="outline" size="sm" asChild className="h-7 text-xs gap-1">
-                        <a href={leave.attachmentUrl} target="_blank" rel="noopener noreferrer">
+                        <a href={getProxiedLeaveFileUrl(leave.attachmentUrl)} target="_blank" rel="noopener noreferrer">
                           View File <ExternalLink className="size-3" />
                         </a>
                       </Button>

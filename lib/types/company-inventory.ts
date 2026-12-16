@@ -35,7 +35,7 @@ export type CompanyAssetInput = Pick<CompanyAsset, 'name' | 'asset_kind' | 'bran
 export interface CompanyInventoryResult {
   items: CompanyAsset[];
   counts: Record<string, number>;
-  pagination: { page: number; total_pages: number; total: number };
+  pagination: { page: number; limit?: number; total_pages: number; total: number };
 }
 export const assetStates: Record<RegisterState, string> = { Storage: 'In storage', Assigned: 'In use · staff', Shared: 'In use · shared', Repairs: 'Under repair', Missing: 'Missing', Retired: 'Retired', Disposed: 'Disposed' };
 export const assetKinds = ['Laptop', 'Laptop charger', 'Phone', 'Phone charger', 'SIM card', 'Desktop', 'Monitor', 'Fan', 'TV', 'Printer', 'Router', 'Other'];

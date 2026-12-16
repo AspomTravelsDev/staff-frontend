@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getEchoInstance } from "@/lib/echo";
 import { useUser } from "@/providers/user-provider";
@@ -11,6 +12,7 @@ const CHAT_ROUTE_PREFIX = "/chat";
 
 export function GlobalChatNotifications() {
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const { user } = useUser();
   const userId = user?.id;
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -51,6 +53,7 @@ export function GlobalChatNotifications() {
 
       const senderName = event.message.sender?.name || "Someone";
       const bodyText = event.message.body ? event.message.body : "Sent an attachment.";
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       audioRef.current?.play().catch(() => {});
       toast.success(`New message in Chat: ${senderName}${event.message.body ? "" : " sent an attachment."}`);
 
@@ -76,7 +79,7 @@ export function GlobalChatNotifications() {
       isMounted = false;
       channel.stopListening(".MessageSent", handleMessageSent);
     };
-  }, [userId]);
+  }, [userId, queryClient]);
 
   return null;
 }

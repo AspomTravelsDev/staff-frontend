@@ -14,7 +14,7 @@ export default async function CompanyInventoryPage({ searchParams }: { searchPar
   return renderDataPage(async () => {
     const params = await searchParams;
     const filters: Record<string, string> = {};
-    for (const key of ['search', 'state', 'asset_kind', 'location', 'allocation_department', 'condition_rating', 'page']) {
+    for (const key of ['search', 'state', 'asset_kind', 'location', 'allocation_department', 'condition_rating', 'page', 'limit', 'sort_by', 'sort_dir']) {
       if (typeof params[key] === 'string' && params[key]) filters[key] = params[key];
     }
     const canManage = userHasAnyRole(user, ['admin', 'it', 'super', 'office-operations', 'mp', 'md']);

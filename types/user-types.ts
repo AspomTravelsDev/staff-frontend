@@ -169,6 +169,10 @@ export interface StaffSummary {
     name: string;
     staff_id: string | null;
     department: string | null;
+    role?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    mobile_phone?: string | null;
     image_url: string | null;
 }
 
@@ -198,6 +202,7 @@ export interface User {
     blacklisted_at?: string | null;
     is_supervisor: boolean;
     gross_pay: string;
+    leave_allowance?: number | null;
     date_joined: string | null; // ISO date string (YYYY-MM-DD)
     confirmation_status?: "on_probation" | "confirmed" | "extended" | null;
     confirmed_at?: string | null;
