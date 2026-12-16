@@ -10,7 +10,7 @@ type DetailsTableRowProps = ComponentProps<typeof TableRow> & {
 };
 
 const INTERACTIVE_TARGETS =
-  'a, button, input, select, textarea, [role="button"], [role="checkbox"], [data-row-click-ignore]';
+  'a, button, input, select, textarea, [role="button"], [role="checkbox"], [role="menuitem"], [role="option"], [role="switch"], [role="tab"], [data-row-click-ignore]';
 
 export function DetailsTableRow({
   detailLabel,
@@ -26,6 +26,9 @@ export function DetailsTableRow({
     if (event.defaultPrevented) return;
 
     const target = event.target;
+    if (!(target instanceof Node)) return;
+    // Ignore clicks bubbled through React Portals (e.g. DropdownMenu, Dialog, Popover)
+    if (!event.currentTarget.contains(target)) return;
     if (target instanceof Element && target.closest(INTERACTIVE_TARGETS)) return;
     onOpenDetails();
   };

@@ -25,72 +25,228 @@ import {
   ShieldCheck,
   Filter,
   UserCheck,
+  UserX,
   AlertCircle,
-  RotateCcw,
   Loader2,
   Send,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { OnboardingApplication } from "@/lib/types/hr";
+import type { Employee } from "@/lib/api/employees";
+import { getRoleLabel } from "@/types/user-types";
 import { ProvisionEmailDialog } from "@/app/(admin)/hr/applications/[id]/components/provision-email-dialog";
 import { resendPortalInviteAction } from "@/app/(admin)/hr/applications/actions";
 
 interface ItOnboardingClientProps {
   applications: OnboardingApplication[];
+  employees?: Employee[];
 }
 
-export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
+type PortalBadgeStatus =
+  | "accepted"
+  | "inactive"
+  | "pending"
+  | "expired"
+  | "not_invited"
+  | "not_provisioned";
+
+type ProvisioningRow =
+  | {
+      kind: "application";
+      id: string;
+      name: string;
+      subtitle: string;
+      refCode: string;
+      personalEmail: string | null;
+      corporateEmail: string | null;
+      provisionedAt: string | null;
+      portalStatus: PortalBadgeStatus;
+      portalDetail: string | null;
+      application: OnboardingApplication;
+    }
+  | {
+      kind: "legacy";
+      id: string;
+      name: string;
+      subtitle: string;
+      refCode: string;
+      personalEmail: string | null;
+      corporateEmail: string;
+      provisionedAt: string | null;
+      portalStatus: "accepted" | "inactive";
+      portalDetail: string | null;
+      employee: Employee;
+    };
+
+function resolveApplicationPortalStatus(
+  app: OnboardingApplication,
+): { status: PortalBadgeStatus; detail: string | null } {
+  const raw = app.portal_status;
+  const isInactiveUser =
+    raw?.status === "inactive" ||
+    raw?.is_active === false ||
+    app.portal_user?.is_active === false;
+
+  if (isInactiveUser) {
+    const exitDate = raw?.exit_date;
+    return {
+      status: "inactive",
+      detail: exitDate
+        ? `Left ${new Date(exitDate).toLocaleDateString()}`
+        : "Staff account deactivated",
+    };
+  }
+
+  const status: PortalBadgeStatus =
+    raw?.status || (app.corporate_email ? "not_invited" : "not_provisioned");
+
+  if (status === "accepted") {
+    return {
+      status: "accepted",
+      detail: raw?.activated_at
+        ? `Joined ${new Date(raw.activated_at).toLocaleDateString()}`
+        : "Account created",
+    };
+  }
+
+  return { status, detail: null };
+}
+
+export function ItOnboardingClient({
+  applications,
+  employees = [],
+}: ItOnboardingClientProps) {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "awaiting_portal" | "portal_active">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "pending" | "awaiting_portal" | "portal_active" | "portal_inactive"
+  >("all");
   const [resendingId, setResendingId] = useState<string | null>(null);
 
+  const rows = useMemo<ProvisioningRow[]>(() => {
+    const linkedUserIds = new Set<string>();
+    const linkedEmails = new Set<string>();
+
+    const appRows: ProvisioningRow[] = applications.map((app) => {
+      if (app.portal_user?.id) linkedUserIds.add(app.portal_user.id);
+      if (app.portal_status?.user_id) linkedUserIds.add(app.portal_status.user_id);
+      if (app.corporate_email) {
+        linkedEmails.add(app.corporate_email.trim().toLowerCase());
+      }
+      if (app.applicant_email) {
+        linkedEmails.add(app.applicant_email.trim().toLowerCase());
+      }
+
+      const resolved = resolveApplicationPortalStatus(app);
+
+      return {
+        kind: "application",
+        id: app.id,
+        name: app.applicant_name || "Applicant (Name Pending)",
+        subtitle: app.position_title,
+        refCode: app.application_id,
+        personalEmail: app.applicant_email,
+        corporateEmail: app.corporate_email || null,
+        provisionedAt: app.corporate_email_provisioned_at || null,
+        portalStatus: resolved.status,
+        portalDetail: resolved.detail,
+        application: app,
+      };
+    });
+
+    const legacyRows: ProvisioningRow[] = employees
+      .filter((emp) => {
+        if (linkedUserIds.has(emp.id)) return false;
+        const email = emp.email?.trim().toLowerCase();
+        if (email && linkedEmails.has(email)) return false;
+        return true;
+      })
+      .map((emp) => {
+        const fullName =
+          `${emp.firstName} ${emp.lastName}`.trim() || emp.email;
+        const isActive = emp.status === "Active";
+        const roleLabel = getRoleLabel(emp.role, {
+          isSupervisor: emp.is_supervisor,
+        });
+
+        return {
+          kind: "legacy",
+          id: `user-${emp.id}`,
+          name: fullName,
+          subtitle: emp.department ? `${roleLabel} • ${emp.department}` : roleLabel,
+          refCode: emp.staff_id || "Pre-feature",
+          personalEmail: null,
+          corporateEmail: emp.email,
+          provisionedAt: emp.joinDate || null,
+          portalStatus: isActive ? "accepted" : "inactive",
+          portalDetail: isActive
+            ? emp.joinDate
+              ? `Joined ${new Date(emp.joinDate).toLocaleDateString()}`
+              : "Active staff account"
+            : emp.exit_date
+              ? `Left ${new Date(emp.exit_date).toLocaleDateString()}`
+              : "Staff account inactive",
+          employee: emp,
+        };
+      });
+
+    return [...appRows, ...legacyRows];
+  }, [applications, employees]);
+
   const stats = useMemo(() => {
-    const total = applications.length;
-    const provisioned = applications.filter((a) => Boolean(a.corporate_email)).length;
-    const pending = total - provisioned;
-    
-    // Portal invite tracking
-    const portalActive = applications.filter(
-      (a) => a.portal_status?.status === "accepted"
-    ).length;
-    const awaitingPortal = applications.filter(
-      (a) => a.portal_status?.status === "pending" || a.portal_status?.status === "expired"
+    const total = rows.length;
+    const legacyCount = rows.filter((r) => r.kind === "legacy").length;
+    const pending = rows.filter(
+      (r) => r.kind === "application" && !r.corporateEmail,
     ).length;
 
-    return { total, provisioned, pending, portalActive, awaitingPortal };
-  }, [applications]);
+    const portalActive = rows.filter(
+      (r) => r.portalStatus === "accepted",
+    ).length;
+    const portalInactive = rows.filter(
+      (r) => r.portalStatus === "inactive",
+    ).length;
+    const awaitingPortal = rows.filter(
+      (r) => r.portalStatus === "pending" || r.portalStatus === "expired",
+    ).length;
 
-  const filteredApplications = useMemo(() => {
-    return applications.filter((app) => {
-      // Filter tab logic
-      if (statusFilter === "pending" && app.corporate_email) return false;
+    return {
+      total,
+      legacyCount,
+      pending,
+      portalActive,
+      portalInactive,
+      awaitingPortal,
+    };
+  }, [rows]);
+
+  const filteredRows = useMemo(() => {
+    return rows.filter((row) => {
+      if (statusFilter === "pending" && row.corporateEmail) return false;
       if (statusFilter === "awaiting_portal") {
-        const s = app.portal_status?.status;
-        if (s !== "pending" && s !== "expired") return false;
+        if (row.portalStatus !== "pending" && row.portalStatus !== "expired") {
+          return false;
+        }
       }
-      if (statusFilter === "portal_active") {
-        if (app.portal_status?.status !== "accepted") return false;
+      if (statusFilter === "portal_active" && row.portalStatus !== "accepted") {
+        return false;
+      }
+      if (statusFilter === "portal_inactive" && row.portalStatus !== "inactive") {
+        return false;
       }
 
-      // Search term
       if (!searchTerm.trim()) return true;
       const term = searchTerm.toLowerCase();
-      const name = (app.applicant_name || "").toLowerCase();
-      const personalEmail = (app.applicant_email || "").toLowerCase();
-      const corporateEmail = (app.corporate_email || "").toLowerCase();
-      const position = (app.position_title || "").toLowerCase();
-      const refId = (app.application_id || "").toLowerCase();
 
       return (
-        name.includes(term) ||
-        personalEmail.includes(term) ||
-        corporateEmail.includes(term) ||
-        position.includes(term) ||
-        refId.includes(term)
+        row.name.toLowerCase().includes(term) ||
+        (row.personalEmail || "").toLowerCase().includes(term) ||
+        (row.corporateEmail || "").toLowerCase().includes(term) ||
+        row.subtitle.toLowerCase().includes(term) ||
+        row.refCode.toLowerCase().includes(term)
       );
     });
-  }, [applications, searchTerm, statusFilter]);
+  }, [rows, searchTerm, statusFilter]);
 
   const handleResendPortalInvite = async (appId: string, email: string) => {
     setResendingId(appId);
@@ -120,11 +276,8 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
     }
   };
 
-  const renderPortalStatus = (app: OnboardingApplication) => {
-    const portalStatus = app.portal_status;
-    const status = portalStatus?.status || (app.corporate_email ? "not_invited" : "not_provisioned");
-
-    switch (status) {
+  const renderPortalStatus = (row: ProvisioningRow) => {
+    switch (row.portalStatus) {
       case "accepted":
         return (
           <div className="space-y-0.5">
@@ -133,9 +286,23 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
               <span>Portal Active</span>
             </Badge>
             <div className="text-[11px] text-muted-foreground">
-              {portalStatus?.activated_at
-                ? `Joined ${new Date(portalStatus.activated_at).toLocaleDateString()}`
-                : "Account created"}
+              {row.portalDetail || "Account created"}
+            </div>
+          </div>
+        );
+
+      case "inactive":
+        return (
+          <div className="space-y-0.5">
+            <Badge
+              variant="secondary"
+              className="bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-300 gap-1 text-[11px] font-medium inline-flex items-center border border-rose-300/40"
+            >
+              <UserX className="h-3 w-3 text-rose-600 dark:text-rose-400" />
+              <span>Portal Inactive</span>
+            </Badge>
+            <div className="text-[11px] text-muted-foreground">
+              {row.portalDetail || "Staff account inactive"}
             </div>
           </div>
         );
@@ -205,18 +372,22 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
       </div>
 
       {/* Statistics Cards */}
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-        {/* Total Onboarding */}
+      <div className="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+        {/* Total Staff & Onboarding */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
             <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
-              Total Onboarding
+              Total Tracked
             </CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{stats.total}</div>
-            <p className="text-[11px] text-muted-foreground mt-1">Candidates across all stages</p>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              {stats.legacyCount > 0
+                ? `Includes ${stats.legacyCount} pre-feature accounts`
+                : "Candidates across all stages"}
+            </p>
           </CardContent>
         </Card>
 
@@ -240,7 +411,7 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
         <Card className={stats.awaitingPortal > 0 ? "border-blue-500/30 bg-blue-50/10 dark:bg-blue-950/10" : ""}>
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
             <CardTitle className="text-xs sm:text-sm font-medium text-blue-700 dark:text-blue-400">
-              Awaiting Portal Setup
+              Awaiting Setup
             </CardTitle>
             <Mail className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           </CardHeader>
@@ -256,7 +427,7 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
         <Card className="border-emerald-500/30 bg-emerald-50/10 dark:bg-emerald-950/10">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
             <CardTitle className="text-xs sm:text-sm font-medium text-emerald-700 dark:text-emerald-400">
-              Portal Activated
+              Portal Active
             </CardTitle>
             <UserCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
           </CardHeader>
@@ -264,7 +435,23 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
             <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
               {stats.portalActive}
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1">Accepted invite & logged in</p>
+            <p className="text-[11px] text-muted-foreground mt-1">Active portal accounts</p>
+          </CardContent>
+        </Card>
+
+        {/* Portal Inactive */}
+        <Card className={stats.portalInactive > 0 ? "border-rose-500/30 bg-rose-50/10 dark:bg-rose-950/10" : ""}>
+          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+            <CardTitle className="text-xs sm:text-sm font-medium text-rose-700 dark:text-rose-400">
+              Portal Inactive
+            </CardTitle>
+            <UserX className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-rose-700 dark:text-rose-400">
+              {stats.portalInactive}
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">Former / deactivated staff</p>
           </CardContent>
         </Card>
       </div>
@@ -320,6 +507,15 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
                 <CheckCircle2 className="h-3 w-3" />
                 <span>Portal Active ({stats.portalActive})</span>
               </Button>
+              <Button
+                variant={statusFilter === "portal_inactive" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setStatusFilter("portal_inactive")}
+                className="text-xs h-8 px-3 gap-1.5"
+              >
+                <UserX className="h-3 w-3" />
+                <span>Portal Inactive ({stats.portalInactive})</span>
+              </Button>
             </div>
           </div>
         </CardHeader>
@@ -338,38 +534,102 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredApplications.length === 0 ? (
+                {filteredRows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
                       <div className="flex flex-col items-center justify-center space-y-2">
                         <Filter className="h-8 w-8 text-muted-foreground/50" />
-                        <p className="font-medium text-sm">No onboarding records found</p>
+                        <p className="font-medium text-sm">No provisioning records found</p>
                         <p className="text-xs text-muted-foreground">
-                          {searchTerm ? "Try adjusting your search criteria." : "No candidates currently match this filter."}
+                          {searchTerm ? "Try adjusting your search criteria." : "No staff currently match this filter."}
                         </p>
                       </div>
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredApplications.map((app) => {
-                    const isAccepted = app.portal_status?.status === "accepted";
+                  filteredRows.map((row) => {
+                    if (row.kind === "legacy") {
+                      return (
+                        <TableRow key={row.id} className="hover:bg-muted/30">
+                          <TableCell>
+                            <div className="space-y-0.5">
+                              <div className="font-medium text-foreground leading-tight">
+                                {row.name}
+                              </div>
+                              <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                                <span>{row.subtitle}</span>
+                                <span>&bull;</span>
+                                <span className="font-mono text-[11px]">{row.refCode}</span>
+                              </div>
+                            </div>
+                          </TableCell>
+
+                          <TableCell>
+                            <span className="text-xs text-muted-foreground italic">
+                              Direct account
+                            </span>
+                          </TableCell>
+
+                          <TableCell>
+                            <div className="space-y-0.5">
+                              <Badge
+                                variant="outline"
+                                className="font-mono text-xs border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 gap-1 inline-flex items-center max-w-[210px]"
+                              >
+                                <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span className="truncate" title={row.corporateEmail}>
+                                  {row.corporateEmail}
+                                </span>
+                              </Badge>
+                              <div className="text-[11px] text-muted-foreground">
+                                Created before provisioning
+                              </div>
+                            </div>
+                          </TableCell>
+
+                          <TableCell>{renderPortalStatus(row)}</TableCell>
+
+                          <TableCell>
+                            <Badge variant="outline" className="text-muted-foreground text-xs">
+                              Pre-feature
+                            </Badge>
+                          </TableCell>
+
+                          <TableCell className="text-right">
+                            <Link href="/hr/employees">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground gap-1"
+                              >
+                                <span>Employee List</span>
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </Button>
+                            </Link>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+
+                    const app = row.application;
                     const canResendInvite =
                       Boolean(app.corporate_email) &&
-                      !isAccepted &&
-                      (app.portal_status?.status === "pending" || app.portal_status?.status === "expired" || app.portal_status?.status === "not_invited");
+                      (row.portalStatus === "pending" ||
+                        row.portalStatus === "expired" ||
+                        row.portalStatus === "not_invited");
 
                     return (
-                      <TableRow key={app.id} className="hover:bg-muted/30">
+                      <TableRow key={row.id} className="hover:bg-muted/30">
                         {/* Candidate Name & Position */}
                         <TableCell>
                           <div className="space-y-0.5">
                             <div className="font-medium text-foreground leading-tight">
-                              {app.applicant_name || "Applicant (Name Pending)"}
+                              {row.name}
                             </div>
                             <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                              <span>{app.position_title}</span>
+                              <span>{row.subtitle}</span>
                               <span>&bull;</span>
-                              <span className="font-mono text-[11px]">{app.application_id}</span>
+                              <span className="font-mono text-[11px]">{row.refCode}</span>
                             </div>
                           </div>
                         </TableCell>
@@ -412,9 +672,9 @@ export function ItOnboardingClient({ applications }: ItOnboardingClientProps) {
                           )}
                         </TableCell>
 
-                        {/* Portal Account Status (Tracking Accepted / Pending) */}
+                        {/* Portal Account Status */}
                         <TableCell>
-                          {renderPortalStatus(app)}
+                          {renderPortalStatus(row)}
                         </TableCell>
 
                         {/* Onboarding Stage */}

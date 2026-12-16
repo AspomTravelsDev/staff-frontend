@@ -16,11 +16,13 @@ import { getMyProbation } from "@/lib/api/probation";
 import { AwardsCard } from "./components/awards-card";
 import { ProbationCard } from "./components/probation-card";
 import { getInitials } from "@/lib/utils";
+import { toProxiedImageUrl } from "@/lib/utils/image-url";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   getStaffProfileCompleteness,
   isProfileCompletenessExempt,
 } from "@/lib/utils/staff-profile-completeness";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Users } from "lucide-react";
 
 export default async function ProfilePage() {
   const user = await getCurrentUser();
@@ -110,9 +112,87 @@ export default async function ProfilePage() {
       )}
 
       <div className="grid gap-6 md:grid-cols-3">
-        {/* Left Column: Probation & Awards */}
+        {/* Left Column: Probation, Mentorship & Awards */}
         <div className="space-y-6 md:col-span-1 order-2 md:order-1">
           <ProbationCard probation={probation} />
+          {(user.mentor || (user.mentees && user.mentees.length > 0)) && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                  Mentorship
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {user.mentor && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      My Mentor
+                    </p>
+                    <div className="flex items-center gap-2.5 rounded-lg border p-2.5">
+                      <Avatar className="h-8 w-8 rounded-lg">
+                        <AvatarImage
+                          src={toProxiedImageUrl(user.mentor.image_url)}
+                          alt={user.mentor.name}
+                          className="object-cover object-top"
+                        />
+                        <AvatarFallback className="rounded-lg text-xs">
+                          {getInitials(user.mentor.name)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {user.mentor.name}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {[user.mentor.department, user.mentor.staff_id]
+                            .filter(Boolean)
+                            .join(" • ") || "Staff Mentor"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {user.mentees && user.mentees.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      My Mentees ({user.mentees.length})
+                    </p>
+                    <div className="space-y-2">
+                      {user.mentees.map((mentee) => (
+                        <div
+                          key={mentee.id}
+                          className="flex items-center gap-2.5 rounded-lg border p-2"
+                        >
+                          <Avatar className="h-7 w-7 rounded-lg">
+                            <AvatarImage
+                              src={toProxiedImageUrl(mentee.image_url)}
+                              alt={mentee.name}
+                              className="object-cover object-top"
+                            />
+                            <AvatarFallback className="rounded-lg text-[10px]">
+                              {getInitials(mentee.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">
+                              {mentee.name}
+                            </p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {[mentee.department, mentee.staff_id]
+                                .filter(Boolean)
+                                .join(" • ") || "Mentee"}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
           <AwardsCard awards={awards} />
         </div>
 

@@ -276,8 +276,9 @@ export type OnboardingHistoryEntry =
 
 
 export interface PortalStatusInfo {
-    status: 'not_provisioned' | 'not_invited' | 'pending' | 'expired' | 'accepted';
+    status: 'not_provisioned' | 'not_invited' | 'pending' | 'expired' | 'accepted' | 'inactive';
     label: string;
+    is_active?: boolean;
     user_id?: string;
     user_name?: string;
     user_email?: string;
@@ -285,6 +286,8 @@ export interface PortalStatusInfo {
     activated_at?: string;
     invited_at?: string;
     expires_at?: string;
+    exit_type?: string | null;
+    exit_date?: string | null;
 }
 
 export interface OnboardingApplication {

@@ -163,7 +163,7 @@ export function InventoryClientManager({
   return (
     <>
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full space-y-6">
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 sm:max-w-2xl">
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:inline-flex sm:h-9 sm:w-fit">
           <TabsTrigger value="inventory" className="flex items-center gap-2">
             <Package className="h-4 w-4" />
             <span>Assets</span>

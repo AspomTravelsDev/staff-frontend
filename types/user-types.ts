@@ -164,10 +164,21 @@ export const USER_EXIT_TYPE_LABELS: Record<UserExitType, string> = {
     other: "Other",
 };
 
+export interface StaffSummary {
+    id: string;
+    name: string;
+    staff_id: string | null;
+    department: string | null;
+    image_url: string | null;
+}
+
 export interface User {
     email_restriction?: EmailRestriction | null;
     id: string;
     staff_id: string;
+    mentor_id?: string | null;
+    mentor?: StaffSummary | null;
+    mentees?: StaffSummary[];
     tax_id: string | null;
     name: string;
     email: string;

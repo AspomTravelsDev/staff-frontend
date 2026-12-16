@@ -21,6 +21,7 @@ export async function updateUserAction(
         const user = await updateUser(userId, data);
         revalidatePath("/hr/employees");
         revalidatePath("/hr/blacklist");
+        revalidatePath("/my/profile");
         return { success: true, emailRestriction: data.is_active !== undefined ? user.email_restriction : undefined };
     } catch (error) {
         console.error("Update user error:", error);
@@ -52,6 +53,7 @@ export async function updateUserStatusAction(
         const user = await updateUserStatus(userId, statusData);
         revalidatePath("/hr/employees");
         revalidatePath("/hr/blacklist");
+        revalidatePath("/my/profile");
         return { success: true, emailRestriction: user.email_restriction };
     } catch (error) {
         console.error("Update user status error:", error);

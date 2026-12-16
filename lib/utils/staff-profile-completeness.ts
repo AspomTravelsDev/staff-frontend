@@ -3,7 +3,8 @@ export type ProfileCheckKey =
   | "staff_id"
   | "phone"
   | "mobile_phone"
-  | "tax_id";
+  | "tax_id"
+  | "mentor";
 
 export type ProfileIssueReason = "missing" | "invalid_format";
 
@@ -21,6 +22,7 @@ export interface ProfileCompletable {
   mobile_phone?: string | null;
   image_url?: string | null;
   tax_id?: string | null;
+  mentor_id?: string | null;
   is_department_account?: boolean | null;
   role?: string | null;
   secondary_roles?: string[] | null;
@@ -68,8 +70,8 @@ export interface StaffProfileCompleteness {
 
 export const STAFF_ID_FORMAT_REGEX = /^ASP\d{4}$/;
 
-export const PROFILE_CHECK_DEFINITIONS: {
-  key: ProfileCheckKey;
+export const SELF_PROFILE_CHECK_DEFINITIONS: {
+  key: Exclude<ProfileCheckKey, "mentor">;
   label: string;
   shortLabel: string;
 }[] = [
@@ -79,6 +81,17 @@ export const PROFILE_CHECK_DEFINITIONS: {
   { key: "mobile_phone", label: "Personal Phone", shortLabel: "Personal Phone" },
   { key: "tax_id", label: "Tax ID (TIN)", shortLabel: "Tax ID" },
 ];
+
+export const HR_PROFILE_CHECK_DEFINITIONS: {
+  key: ProfileCheckKey;
+  label: string;
+  shortLabel: string;
+}[] = [
+  ...SELF_PROFILE_CHECK_DEFINITIONS,
+  { key: "mentor", label: "Mentor", shortLabel: "Mentor" },
+];
+
+export const PROFILE_CHECK_DEFINITIONS = SELF_PROFILE_CHECK_DEFINITIONS;
 
 function evaluateField(
   record: ProfileCompletable,
@@ -155,13 +168,29 @@ function evaluateField(
       }
       return null;
     }
+    case "mentor": {
+      if (!record.mentor_id?.trim()) {
+        return {
+          key,
+          label: "Mentor",
+          shortLabel: "Mentor",
+          reason: "missing",
+          detail: "No mentor assigned",
+        };
+      }
+      return null;
+    }
   }
 }
 
 export function getStaffProfileCompleteness(
   record: ProfileCompletable | null | undefined,
+  options?: { includeMentor?: boolean },
 ): StaffProfileCompleteness {
-  const totalChecks = PROFILE_CHECK_DEFINITIONS.length;
+  const definitions = options?.includeMentor
+    ? HR_PROFILE_CHECK_DEFINITIONS
+    : SELF_PROFILE_CHECK_DEFINITIONS;
+  const totalChecks = definitions.length;
 
   if (!record || isProfileCompletenessExempt(record)) {
     return {
@@ -177,14 +206,22 @@ export function getStaffProfileCompleteness(
         phone: { ok: true, issue: null },
         mobile_phone: { ok: true, issue: null },
         tax_id: { ok: true, issue: null },
+        mentor: { ok: true, issue: null },
       },
     };
   }
 
   const issues: ProfileIssue[] = [];
-  const checksByKey = {} as Record<ProfileCheckKey, ProfileCheckResult>;
+  const checksByKey: Record<ProfileCheckKey, ProfileCheckResult> = {
+    image_url: { ok: true, issue: null },
+    staff_id: { ok: true, issue: null },
+    phone: { ok: true, issue: null },
+    mobile_phone: { ok: true, issue: null },
+    tax_id: { ok: true, issue: null },
+    mentor: { ok: true, issue: null },
+  };
 
-  for (const def of PROFILE_CHECK_DEFINITIONS) {
+  for (const def of definitions) {
     const issue = evaluateField(record, def.key);
     checksByKey[def.key] = { ok: issue === null, issue };
     if (issue) {

@@ -4,16 +4,20 @@ import { EmployeeStatsCards } from "./employee-stats";
 import { EmployeeTable } from "./employee-table";
 import { EmployeeFilters, FilterValues } from "./employee-filters";
 import { EmployeeMissingInfoPanel } from "./employee-missing-info-panel";
+import { EmployeeMentorshipsPanel } from "./employee-mentorships-panel";
 import { useState, useMemo } from "react";
 import type { Employee, EmployeeStats } from "@/lib/api/employees";
 import { TableExportButton } from "@/components/ui/table-export-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Users } from "lucide-react";
+import { AlertTriangle, UserPlus, Users } from "lucide-react";
 import { formatLagosDate } from "@/lib/utils/attendance";
 import { formatEmployeeDuration } from "@/lib/utils/employee-duration";
-import { getStaffProfileCompleteness } from "@/lib/utils/staff-profile-completeness";
+import {
+  getStaffProfileCompleteness,
+  isProfileCompletenessExempt,
+} from "@/lib/utils/staff-profile-completeness";
 import {
   type RoleOption,
   USER_EXIT_TYPE_LABELS,
@@ -39,7 +43,9 @@ export function EmployeeListContent({
   roleToDepartment,
   blacklist = false,
 }: EmployeeListContentProps) {
-  const [activeTab, setActiveTab] = useState<"all" | "missing-info">("all");
+  const [activeTab, setActiveTab] = useState<
+    "all" | "missing-info" | "mentorships"
+  >("all");
   const [filters, setFilters] = useState<FilterValues>({
     status: "all",
     exit_type: "all",
@@ -56,7 +62,19 @@ export function EmployeeListContent({
       employees.filter(
         (employee) =>
           employee.status === "Active" &&
-          getStaffProfileCompleteness(employee).issueCount > 0,
+          getStaffProfileCompleteness(employee, { includeMentor: true })
+            .issueCount > 0,
+      ).length,
+    [employees],
+  );
+
+  const activeWithoutMentorCount = useMemo(
+    () =>
+      employees.filter(
+        (employee) =>
+          employee.status === "Active" &&
+          !isProfileCompletenessExempt(employee) &&
+          !employee.mentor_id?.trim(),
       ).length,
     [employees],
   );
@@ -238,7 +256,9 @@ export function EmployeeListContent({
   return (
     <Tabs
       value={activeTab}
-      onValueChange={(value) => setActiveTab(value as "all" | "missing-info")}
+      onValueChange={(value) =>
+        setActiveTab(value as "all" | "missing-info" | "mentorships")
+      }
       className="space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -262,6 +282,21 @@ export function EmployeeListContent({
             {activeIncompleteCount > 0 && (
               <Badge className="ml-0.5 bg-amber-500/15 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 tabular-nums">
                 {activeIncompleteCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="mentorships" className="gap-2">
+            <UserPlus
+              className={
+                activeWithoutMentorCount > 0
+                  ? "h-4 w-4 text-amber-600 dark:text-amber-400"
+                  : "h-4 w-4"
+              }
+            />
+            Mentorships
+            {activeWithoutMentorCount > 0 && (
+              <Badge className="ml-0.5 bg-amber-500/15 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300 tabular-nums">
+                {activeWithoutMentorCount} unassigned
               </Badge>
             )}
           </TabsTrigger>
@@ -331,6 +366,13 @@ export function EmployeeListContent({
           roleOptions={roleOptions}
           departmentsForEditor={departmentsForEditor}
           roleToDepartment={roleToDepartment}
+        />
+      </TabsContent>
+
+      <TabsContent value="mentorships" className="space-y-4">
+        <EmployeeMentorshipsPanel
+          employees={employees}
+          departments={departments}
         />
       </TabsContent>
     </Tabs>

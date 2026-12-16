@@ -41,7 +41,7 @@ export interface InventoryItem {
     category: "Laptop" | "Phone" | "Gadget" | "Other";
     serialNumber: string;
     assetTag?: string;
-    assetType?: "Laptop" | "Laptop charger" | "Phone" | "Phone charger" | "SIM card" | "Other";
+    assetType?: string;
     assetKind?: string;
     brand?: string;
     model?: string;

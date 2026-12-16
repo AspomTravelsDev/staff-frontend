@@ -16,6 +16,7 @@ import { getRoles, userHasAnyRole } from "@/types/user-types";
 import { InventoryStatsCards } from "./components/inventory-stats";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ArrowUpRight } from "lucide-react";
 import { InventoryClientManager } from "./components/inventory-client-manager";
 
 interface InventoryPageProps {
@@ -87,14 +88,19 @@ export default async function InventoryPage({
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 pt-0">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Gadget Assignments</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Gadget Assignments</h1>
           <p className="text-sm text-muted-foreground">
             Issue equipment to staff, review acknowledgements, and manage returns and clearance
           </p>
         </div>
-        <Button variant="outline" asChild><Link href="/admin/company-inventory">Company Inventory</Link></Button>
+        <Button variant="outline" size="sm" asChild className="w-fit gap-1.5">
+          <Link href="/admin/company-inventory">
+            <span>Company Inventory</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </Button>
       </div>
 
       <InventoryStatsCards stats={stats} />

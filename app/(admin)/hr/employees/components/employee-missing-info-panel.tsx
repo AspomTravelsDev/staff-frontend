@@ -5,8 +5,8 @@ import type { Employee } from "@/lib/api/employees";
 import type { RoleOption } from "@/types/user-types";
 import {
   getStaffProfileCompleteness,
+  HR_PROFILE_CHECK_DEFINITIONS,
   isProfileCompletenessExempt,
-  PROFILE_CHECK_DEFINITIONS,
   type ProfileCheckKey,
   type StaffProfileCompleteness,
 } from "@/lib/utils/staff-profile-completeness";
@@ -50,6 +50,7 @@ import {
   Receipt,
   Search,
   Sparkles,
+  UserPlus,
   X,
 } from "lucide-react";
 
@@ -75,6 +76,7 @@ const CHECK_ICONS: Record<
   phone: Phone,
   mobile_phone: PhoneCall,
   tax_id: Receipt,
+  mentor: UserPlus,
 };
 
 export function EmployeeMissingInfoPanel({
@@ -107,7 +109,9 @@ export function EmployeeMissingInfoPanel({
     () =>
       scopedEmployees.map((employee) => ({
         employee,
-        completeness: getStaffProfileCompleteness(employee),
+        completeness: getStaffProfileCompleteness(employee, {
+          includeMentor: true,
+        }),
       })),
     [scopedEmployees],
   );
@@ -135,6 +139,7 @@ export function EmployeeMissingInfoPanel({
       phone: 0,
       mobile_phone: 0,
       tax_id: 0,
+      mentor: 0,
     };
 
     for (const item of incompleteEmployees) {
@@ -283,8 +288,8 @@ export function EmployeeMissingInfoPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5 lg:col-span-8">
-          {PROFILE_CHECK_DEFINITIONS.map((def) => {
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6 lg:col-span-8">
+          {HR_PROFILE_CHECK_DEFINITIONS.map((def) => {
             const Icon = CHECK_ICONS[def.key];
             const count = issueBreakdown[def.key];
             const isSelected = issueFilter === def.key;
@@ -372,7 +377,7 @@ export function EmployeeMissingInfoPanel({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All missing / invalid</SelectItem>
-              {PROFILE_CHECK_DEFINITIONS.map((def) => (
+              {HR_PROFILE_CHECK_DEFINITIONS.map((def) => (
                 <SelectItem key={def.key} value={def.key}>
                   {def.label} ({issueBreakdown[def.key]})
                 </SelectItem>
@@ -447,7 +452,7 @@ export function EmployeeMissingInfoPanel({
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead className="min-w-[230px]">Staff Member</TableHead>
                 <TableHead className="min-w-[130px]">Current Staff ID</TableHead>
-                {PROFILE_CHECK_DEFINITIONS.map((def) => (
+                {HR_PROFILE_CHECK_DEFINITIONS.map((def) => (
                   <TableHead
                     key={def.key}
                     className="text-center whitespace-nowrap"
@@ -535,7 +540,7 @@ export function EmployeeMissingInfoPanel({
                       )}
                     </TableCell>
 
-                    {PROFILE_CHECK_DEFINITIONS.map((def) => {
+                    {HR_PROFILE_CHECK_DEFINITIONS.map((def) => {
                       const check = completeness.checksByKey[def.key];
                       const isInvalidFormat =
                         check.issue?.reason === "invalid_format";

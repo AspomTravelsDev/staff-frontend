@@ -13,7 +13,7 @@ const cards = [
 ];
 
 export function RegisterStats({ counts, activeState, onChange }: { counts: Record<string, number>; activeState?: string; onChange: (state: string) => void }) {
-  return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
     {cards.map(card => <StatsCard key={card.key} title={card.title} description={card.description}
       icon={card.icon} iconClassName={card.color} value={counts[card.key] ?? 0}
       active={(activeState || '') === card.state} onClick={() => onChange(card.state)} />)}

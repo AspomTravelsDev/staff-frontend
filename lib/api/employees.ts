@@ -3,7 +3,7 @@
 import { api } from "./client";
 import { getCurrentUser as getSessionUser } from "@/lib/auth/session";
 import { PaginatedResponse } from "./types";
-import type { User, UserExitType, EmailRestriction } from "@/types/user-types";
+import type { User, UserExitType, EmailRestriction, StaffSummary } from "@/types/user-types";
 
 // ============================================================================
 // Types
@@ -43,6 +43,9 @@ export interface Employee {
     contract_history?: { id: string; contract_type: string; start_date: string; end_date: string | null; change_reason?: string | null; changed_by?: string | null }[];
     gross_pay: string;
     image_url: string | null;
+    mentor_id?: string | null;
+    mentor?: StaffSummary | null;
+    mentees?: StaffSummary[];
 }
 
 export interface EmployeeStats {
@@ -119,6 +122,9 @@ function mapUserToEmployee(user: User): Employee {
         contract_history: user.contract_history || [],
         gross_pay: user.gross_pay,
         image_url: user.image_url,
+        mentor_id: user.mentor_id ?? null,
+        mentor: user.mentor ?? null,
+        mentees: user.mentees ?? [],
     };
 }
 
@@ -305,6 +311,7 @@ export interface UpdateUserRequest {
     exit_reason?: string | null;
     date_joined?: string | null; // ISO date string (YYYY-MM-DD)
     dob?: string | null;
+    mentor_id?: string | null;
 }
 
 export interface EmployeeContractPeriodInput {
