@@ -76,6 +76,7 @@ export async function uploadProfileImage(formData: FormData) {
 export interface ProfileFormValues {
     name: string;
     email?: string;
+    personal_email?: string | null;
     staff_id: string | null;
     tax_id?: string | null;
     phone: string | null;
@@ -95,6 +96,7 @@ export async function updateProfile(data: ProfileFormValues) {
     try {
         const updateRes = await api.patch(`/api/users/${user.id}`, {
             name: data.name,
+            personal_email: data.personal_email,
             staff_id: data.staff_id,
             tax_id: data.tax_id,
             phone: data.phone,

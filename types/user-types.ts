@@ -187,6 +187,7 @@ export interface User {
     tax_id: string | null;
     name: string;
     email: string;
+    personal_email?: string | null;
     phone: string | null;
     mobile_phone: string | null;
     image_url: string | null;
@@ -233,6 +234,7 @@ export interface LoginUser {
     staff_id: string;
     name: string;
     email: string;
+    personal_email?: string | null;
     phone: string | null;
     mobile_phone: string | null;
     image_url: string | null;

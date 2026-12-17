@@ -70,7 +70,7 @@ export function ReviewProbationDialog({
       : format(addDays(parsed, 1), "yyyy-MM-dd");
   })();
 
-  const isOneYearConfirmation = record.stage === "1_year";
+  const isSixMonthConfirmation = record.stage === "6_months";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -131,7 +131,7 @@ export function ReviewProbationDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="pass">
-                  {isOneYearConfirmation ? "Pass & Confirm Employment" : "Pass / Approve"}
+                  {isSixMonthConfirmation ? "Pass & Confirm Employment" : "Pass / Approve"}
                 </SelectItem>
                 <SelectItem value="extend">Extend Probation Period</SelectItem>
                 <SelectItem value="fail">Failed / Not Met</SelectItem>
@@ -140,10 +140,10 @@ export function ReviewProbationDialog({
             </Select>
           </div>
 
-          {isOneYearConfirmation && action === "pass" && (
+          {isSixMonthConfirmation && action === "pass" && (
             <Alert className="border-emerald-200 bg-emerald-50/70 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <AlertTitle>1-Year Confirmation Gate</AlertTitle>
+              <AlertTitle>6-Month Confirmation Gate</AlertTitle>
               <AlertDescription>
                 Passing this milestone will officially mark{" "}
                 <strong>{record.user?.name || "this staff member"}</strong> as{" "}
@@ -186,7 +186,7 @@ export function ReviewProbationDialog({
             />
           </div>
 
-          {isOneYearConfirmation && action === "pass" && (
+          {isSixMonthConfirmation && action === "pass" && (
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div className="space-y-0.5">
                 <Label htmlFor="probation-confirm-notify" className="text-sm font-medium">

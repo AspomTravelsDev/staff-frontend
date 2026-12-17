@@ -971,7 +971,7 @@ export function EvaluationFormClient({
               )}
 
               {canEditHr &&
-                ((hrDecision === "pass" && record?.stage === "1_year") ||
+                ((hrDecision === "pass" && record?.stage === "6_months") ||
                   (hrDecision === "extend" && extensionMode === "create_custom")) && (
                 <div className="flex items-center justify-between rounded-lg border p-3">
                   <div className="space-y-0.5">

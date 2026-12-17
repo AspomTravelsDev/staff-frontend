@@ -243,7 +243,7 @@ export function StaffProbationHistorySheet({
 
             <section className="space-y-3">
               <h3 className="text-sm font-semibold">
-                Standard Milestones (1m → 3m → 6m → 1yr)
+                Standard Milestones (1m → 3m → 6m)
               </h3>
               {summary.standard_records.length === 0 ? (
                 <p className="text-sm text-muted-foreground">

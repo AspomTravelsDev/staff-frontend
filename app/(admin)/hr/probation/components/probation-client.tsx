@@ -253,7 +253,7 @@ export function ProbationClient({ initialData, activeEmployees }: ProbationClien
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Probation Tracker</h1>
           <p className="text-sm text-muted-foreground">
-            Track 1-month, 3-month, 6-month, and 1-year confirmations plus custom probation periods.
+            Track 1-month, 3-month, and 6-month probation reviews plus custom probation periods.
           </p>
         </div>
 
@@ -263,7 +263,7 @@ export function ProbationClient({ initialData, activeEmployees }: ProbationClien
             size="sm"
             onClick={handleSync}
             disabled={syncing}
-            title="Create missing milestones from join dates, confirm staff at 1+ year, and mark elapsed past milestones as passed"
+            title="Create missing milestones from join dates, confirm staff at 6+ months, and mark elapsed past milestones as passed"
           >
             {syncing ? (
               <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
@@ -303,7 +303,7 @@ export function ProbationClient({ initialData, activeEmployees }: ProbationClien
           title="On Probation"
           icon={Clock}
           value={data.stats.active_on_probation}
-          description="Awaiting 1-year confirmation"
+          description="Awaiting 6-month confirmation"
           variant="dashboard"
           cardColor="blue"
         />
@@ -335,7 +335,7 @@ export function ProbationClient({ initialData, activeEmployees }: ProbationClien
           title="Confirmed Staff"
           icon={ShieldCheck}
           value={data.stats.confirmed_staff}
-          description="Completed 1-year milestone"
+          description="Completed 6-month milestone"
           variant="dashboard"
           cardColor="green"
         />
@@ -371,8 +371,7 @@ export function ProbationClient({ initialData, activeEmployees }: ProbationClien
                   <SelectItem value="all">All Stages</SelectItem>
                   <SelectItem value="1_month">1 Month</SelectItem>
                   <SelectItem value="3_months">3 Months</SelectItem>
-                  <SelectItem value="6_months">6 Months</SelectItem>
-                  <SelectItem value="1_year">1 Year Confirmation</SelectItem>
+                  <SelectItem value="6_months">6 Months (Confirmation)</SelectItem>
                   <SelectItem value="custom">Custom</SelectItem>
                 </SelectContent>
               </Select>

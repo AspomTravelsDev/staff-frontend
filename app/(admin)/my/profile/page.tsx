@@ -14,9 +14,11 @@ import { AvatarUpload } from "@/components/avatar-upload";
 import { ProfileForm } from "@/components/profile-form";
 import { getMyAwards } from "@/lib/api/awards";
 import { getMyProbation } from "@/lib/api/probation";
+import { getMyExitCase } from "@/lib/api/exit-cases";
 import { AwardsCard } from "./components/awards-card";
 import { MentorshipCard } from "./components/mentorship-card";
 import { ProbationCard } from "./components/probation-card";
+import { ResignationCard } from "./components/resignation-card";
 import { getInitials } from "@/lib/utils";
 import {
   getStaffProfileCompleteness,
@@ -31,9 +33,10 @@ export default async function ProfilePage() {
     redirect("/auth/login");
   }
 
-  const [awards, probation] = await Promise.all([
+  const [awards, probation, exitCase] = await Promise.all([
     getMyAwards().catch(() => []),
     getMyProbation().catch(() => null),
+    getMyExitCase().catch(() => null),
   ]);
 
   const initials = getInitials(user.name);
@@ -191,6 +194,8 @@ export default async function ProfilePage() {
           </CardContent>
         </Card>
       </div>
+
+      <ResignationCard user={user} exitCase={exitCase} />
     </div>
   );
 }

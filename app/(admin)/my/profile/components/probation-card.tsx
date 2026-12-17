@@ -103,7 +103,7 @@ export function ProbationCard({ probation }: ProbationCardProps) {
               ? `Confirmed on ${formatDate(probation.confirmed_at)}`
               : probation.date_joined
                 ? `Joined ${formatDate(probation.date_joined)}`
-                : "1-year confirmation milestone"}
+                : "6-month confirmation milestone"}
           </CardDescription>
         </div>
         <StatusBadge status={probation.confirmation_status} />

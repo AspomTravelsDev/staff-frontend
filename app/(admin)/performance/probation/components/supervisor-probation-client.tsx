@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { format } from "date-fns";
+import { useRouter } from "next/navigation";
+import { differenceInCalendarDays, format } from "date-fns";
 import {
   ArrowRight,
   CheckCircle2,
@@ -11,6 +12,8 @@ import {
   Eye,
   RotateCcw,
   Search,
+  UserMinus,
+  XCircle,
 } from "lucide-react";
 import {
   PerformanceMetric,
@@ -35,14 +38,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { ExitCase } from "@/lib/api/exit-cases";
 import type { ProbationEvaluation, ProbationStage } from "@/lib/api/probation";
+import { DepartmentClearanceSheet } from "./department-clearance-sheet";
 
 const STAGE_OPTIONS: { value: "all" | ProbationStage; label: string }[] = [
   { value: "all", label: "All Stages" },
   { value: "1_month", label: "1-Month" },
   { value: "3_months", label: "3-Month" },
   { value: "6_months", label: "6-Month" },
-  { value: "1_year", label: "1-Year" },
   { value: "custom", label: "Custom" },
 ];
 
@@ -60,6 +64,14 @@ function formatDate(dateStr?: string | null) {
   if (!dateStr) return "—";
   const parsed = new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
   return Number.isNaN(parsed.getTime()) ? dateStr : format(parsed, "d MMM yyyy");
+}
+
+function formatEnumLabel(value?: string | null) {
+  if (!value) return "—";
+  return value
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }
 
 function getInitials(name?: string | null) {
@@ -155,6 +167,55 @@ function renderDeadlineCue(ev: ProbationEvaluation) {
   return null;
 }
 
+function renderExitDeadlineCue(exitCase: ExitCase) {
+  if (exitCase.department_status !== "pending") {
+    if (!exitCase.department_cleared_at) return null;
+    return (
+      <p className="mt-1 text-xs text-muted-foreground">
+        Updated {formatDate(exitCase.department_cleared_at)}
+      </p>
+    );
+  }
+
+  const parsed = new Date(
+    exitCase.exit_date.includes("T") ? exitCase.exit_date : `${exitCase.exit_date}T00:00:00`,
+  );
+  if (Number.isNaN(parsed.getTime())) return null;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = differenceInCalendarDays(parsed, today);
+
+  if (diff < 0) {
+    return (
+      <Badge variant="destructive" className="mt-1 font-medium">
+        {Math.abs(diff)}d past exit
+      </Badge>
+    );
+  }
+  if (diff === 0) {
+    return (
+      <Badge
+        variant="secondary"
+        className="mt-1 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+      >
+        Exiting today
+      </Badge>
+    );
+  }
+  if (diff <= 7) {
+    return (
+      <Badge
+        variant="secondary"
+        className="mt-1 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+      >
+        In {diff}d
+      </Badge>
+    );
+  }
+  return <p className="mt-1 text-xs text-muted-foreground">In {diff} days</p>;
+}
+
 function statusBadge(status: ProbationEvaluation["status"]) {
   if (status === "pending_supervisor") {
     return (
@@ -179,6 +240,34 @@ function statusBadge(status: ProbationEvaluation["status"]) {
     <Badge className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-600">
       <span className="size-1.5 rounded-full bg-emerald-100" aria-hidden="true" />
       Completed
+    </Badge>
+  );
+}
+
+function departmentClearanceBadge(status: ExitCase["department_status"]) {
+  if (status === "cleared") {
+    return (
+      <Badge className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-600">
+        <CheckCircle2 className="size-3" aria-hidden="true" />
+        Cleared
+      </Badge>
+    );
+  }
+  if (status === "declined") {
+    return (
+      <Badge variant="destructive" className="gap-1.5">
+        <XCircle className="size-3" aria-hidden="true" />
+        Declined
+      </Badge>
+    );
+  }
+  return (
+    <Badge
+      variant="secondary"
+      className="gap-1.5 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
+    >
+      <span className="size-1.5 rounded-full bg-amber-600 dark:bg-amber-400" aria-hidden="true" />
+      Awaiting Clearance
     </Badge>
   );
 }
@@ -213,21 +302,29 @@ function renderScoreCell(ev: ProbationEvaluation) {
 
 export function SupervisorProbationClient({
   initialEvaluations,
+  initialExitCases = [],
+  initialSection = "probation",
 }: {
   initialEvaluations: ProbationEvaluation[];
+  initialExitCases?: ExitCase[];
+  initialSection?: "probation" | "exit";
 }) {
-  const [tab, setTab] = useState<"pending" | "submitted">("pending");
+  const router = useRouter();
+  const [section, setSection] = useState<"probation" | "exit">(initialSection);
+  const [probationTab, setProbationTab] = useState<"pending" | "submitted">("pending");
+  const [exitTab, setExitTab] = useState<"pending" | "history">("pending");
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState<"all" | ProbationStage>("all");
+
+  const [exitCases, setExitCases] = useState<ExitCase[]>(initialExitCases);
+  const [selectedExitCase, setSelectedExitCase] = useState<ExitCase | null>(null);
 
   const {
     pendingEvaluations,
     submittedEvaluations,
     overdueCount,
     dueSoonCount,
-    pendingHrCount,
-    completedCount,
-    avgScore,
+    completedProbationCount,
   } = useMemo(() => {
     const pending = initialEvaluations
       .filter((e) => e.status === "pending_supervisor")
@@ -254,34 +351,43 @@ export function SupervisorProbationClient({
       else if (isDueSoonEvaluation(ev)) dueSoon += 1;
     }
 
-    const pendingHr = initialEvaluations.filter((e) => e.status === "pending_hr").length;
     const completed = initialEvaluations.filter((e) => e.status === "completed").length;
-
-    const scored = initialEvaluations.filter((e) => e.total_score !== null);
-    const avg =
-      scored.length > 0
-        ? (
-            scored.reduce((sum, e) => sum + (e.total_score ?? 0), 0) / scored.length
-          ).toFixed(1)
-        : null;
 
     return {
       pendingEvaluations: pending,
       submittedEvaluations: submitted,
       overdueCount: overdue,
       dueSoonCount: dueSoon,
-      pendingHrCount: pendingHr,
-      completedCount: completed,
-      avgScore: avg,
+      completedProbationCount: completed,
     };
   }, [initialEvaluations]);
 
-  const activeList = tab === "pending" ? pendingEvaluations : submittedEvaluations;
-  const hasFilters = Boolean(search.trim()) || stageFilter !== "all";
+  const { pendingExits, historyExits } = useMemo(() => {
+    const pending = exitCases
+      .filter((c) => c.status === "in_progress" && c.department_status === "pending")
+      .sort((a, b) => a.exit_date.localeCompare(b.exit_date));
 
-  const filtered = useMemo(() => {
+    const history = exitCases
+      .filter((c) => !(c.status === "in_progress" && c.department_status === "pending"))
+      .sort((a, b) => {
+        const aTime = a.department_cleared_at ?? a.updated_at ?? a.exit_date;
+        const bTime = b.department_cleared_at ?? b.updated_at ?? b.exit_date;
+        return bTime.localeCompare(aTime);
+      });
+
+    return { pendingExits: pending, historyExits: history };
+  }, [exitCases]);
+
+  const activeProbationList =
+    probationTab === "pending" ? pendingEvaluations : submittedEvaluations;
+  const activeExitList = exitTab === "pending" ? pendingExits : historyExits;
+
+  const hasFilters =
+    Boolean(search.trim()) || (section === "probation" && stageFilter !== "all");
+
+  const filteredEvaluations = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return activeList.filter((ev) => {
+    return activeProbationList.filter((ev) => {
       if (stageFilter !== "all" && ev.probation_record?.stage !== stageFilter) {
         return false;
       }
@@ -300,43 +406,85 @@ export function SupervisorProbationClient({
 
       return haystack.includes(query);
     });
-  }, [activeList, search, stageFilter]);
+  }, [activeProbationList, search, stageFilter]);
 
-  const nextPending = pendingEvaluations[0];
-  const urgentTotal = overdueCount + dueSoonCount;
+  const filteredExits = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return activeExitList;
 
-  const urgentDetail =
-    overdueCount > 0 && dueSoonCount > 0
-      ? `${overdueCount} overdue · ${dueSoonCount} due within 7d`
-      : overdueCount > 0
-        ? `${overdueCount} overdue`
-        : dueSoonCount > 0
-          ? "Due within 7 days"
-          : "No urgent deadlines";
+    return activeExitList.filter((c) => {
+      const haystack = [
+        c.user?.name,
+        c.user?.staff_id,
+        c.user?.department,
+        c.user?.job_title,
+        c.exit_type,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(query);
+    });
+  }, [activeExitList, search]);
+
+  const nextPendingEval = pendingEvaluations[0];
+  const nextPendingExit = pendingExits[0];
+  const totalPendingActions = pendingEvaluations.length + pendingExits.length;
+  const totalCompleted =
+    completedProbationCount +
+    exitCases.filter((c) => c.department_status !== "pending").length;
+
+  const probationDetail =
+    overdueCount > 0
+      ? `${overdueCount} overdue`
+      : dueSoonCount > 0
+        ? `${dueSoonCount} due within 7d`
+        : submittedEvaluations.length > 0
+          ? `${submittedEvaluations.length} submitted`
+          : "All caught up";
 
   function resetFilters() {
     setSearch("");
     setStageFilter("all");
   }
 
+  function handleExitUpdated(updated: ExitCase) {
+    setExitCases((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    router.refresh();
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 pt-0">
       <PerformancePageHeader
         icon={ClipboardCheck}
-        title="Probation Evaluations"
-        description="Review and submit probationary performance evaluations for staff in your department."
+        title="Staff Reviews"
+        description="Complete probationary performance evaluations and department exit clearances for your team."
         actions={
-          nextPending ? (
+          section === "exit" && nextPendingExit ? (
+            <Button onClick={() => setSelectedExitCase(nextPendingExit)}>
+              Clear Next Exit
+              <ArrowRight className="ml-1.5 size-4" aria-hidden="true" />
+            </Button>
+          ) : nextPendingEval ? (
             <Button asChild>
-              <Link href={`/hr/probation/evaluations/${nextPending.id}`}>
+              <Link href={`/hr/probation/evaluations/${nextPendingEval.id}`}>
                 {pendingEvaluations.length === 1 ? "Start Evaluation" : "Evaluate Next"}
                 <ArrowRight className="ml-1.5 size-4" aria-hidden="true" />
               </Link>
             </Button>
+          ) : nextPendingExit ? (
+            <Button onClick={() => {
+              setSection("exit");
+              setSelectedExitCase(nextPendingExit);
+            }}>
+              Clear Next Exit
+              <ArrowRight className="ml-1.5 size-4" aria-hidden="true" />
+            </Button>
           ) : (
             <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
               <CheckCircle2 className="size-4" aria-hidden="true" />
-              All reviews up to date
+              All reviews &amp; clearances up to date
             </div>
           )
         }
@@ -344,53 +492,123 @@ export function SupervisorProbationClient({
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <PerformanceMetric
-          label="Pending Your Review"
-          value={pendingEvaluations.length}
-          tone={pendingEvaluations.length > 0 ? "amber" : "default"}
+          label="Pending Action"
+          value={totalPendingActions}
+          tone={totalPendingActions > 0 ? "amber" : "default"}
           detail={
-            pendingEvaluations.length > 0
-              ? "Awaiting supervisor evaluation"
-              : "All caught up"
+            totalPendingActions > 0
+              ? `${pendingEvaluations.length} probation · ${pendingExits.length} exit`
+              : "No pending reviews"
           }
         />
         <PerformanceMetric
-          label="Urgent Deadlines"
-          value={urgentTotal}
-          tone={urgentTotal > 0 ? "amber" : "default"}
-          detail={urgentDetail}
+          label="Probation Evaluations"
+          value={pendingEvaluations.length}
+          tone={pendingEvaluations.length > 0 ? "amber" : "default"}
+          detail={probationDetail}
         />
         <PerformanceMetric
-          label="With HR"
-          value={pendingHrCount}
-          tone="default"
-          detail="Submitted, awaiting HR sign-off"
+          label="Exit Clearances"
+          value={pendingExits.length}
+          tone={pendingExits.length > 0 ? "amber" : "default"}
+          detail={
+            pendingExits.length > 0
+              ? "Awaiting department sign-off"
+              : `${historyExits.length} cleared or closed`
+          }
         />
         <PerformanceMetric
           label="Completed"
-          value={completedCount}
-          tone={completedCount > 0 ? "primary" : "default"}
-          detail={avgScore !== null ? `Avg score ${avgScore} / 50` : "Finalized evaluations"}
+          value={totalCompleted}
+          tone={totalCompleted > 0 ? "primary" : "default"}
+          detail="Evaluations & clearances signed"
         />
       </div>
 
       <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
-        <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 md:flex-row md:items-center md:justify-between">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-            <TabsList>
-              <TabsTrigger value="pending" className="gap-1.5">
-                Pending My Review
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-foreground">
-                  {pendingEvaluations.length}
-                </span>
-              </TabsTrigger>
-              <TabsTrigger value="submitted" className="gap-1.5">
-                Submitted / Completed
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-foreground">
-                  {submittedEvaluations.length}
-                </span>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <Tabs
+              value={section}
+              onValueChange={(v) => {
+                setSection(v as "probation" | "exit");
+                setSearch("");
+              }}
+            >
+              <TabsList>
+                <TabsTrigger value="probation" className="gap-1.5">
+                  Probation Evaluations
+                  {pendingEvaluations.length > 0 && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                      {pendingEvaluations.length}
+                    </span>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="exit" className="gap-1.5">
+                  Exit Clearances
+                  {pendingExits.length > 0 && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500/15 px-1.5 text-[11px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                      {pendingExits.length}
+                    </span>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5 text-xs">
+              {section === "probation" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setProbationTab("pending")}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      probationTab === "pending"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Pending ({pendingEvaluations.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProbationTab("submitted")}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      probationTab === "submitted"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Submitted ({submittedEvaluations.length})
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setExitTab("pending")}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      exitTab === "pending"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Pending ({pendingExits.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExitTab("history")}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      exitTab === "history"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Cleared / History ({historyExits.length})
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 sm:w-64 sm:flex-initial">
@@ -401,27 +619,33 @@ export function SupervisorProbationClient({
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search staff, ID, milestone..."
-                aria-label="Search probation evaluations"
+                placeholder={
+                  section === "probation"
+                    ? "Search staff, ID, milestone..."
+                    : "Search exiting staff, department..."
+                }
+                aria-label="Search staff reviews"
                 className="h-9 pl-8"
               />
             </div>
 
-            <Select
-              value={stageFilter}
-              onValueChange={(v) => setStageFilter(v as typeof stageFilter)}
-            >
-              <SelectTrigger className="h-9 w-[140px]" aria-label="Filter by stage">
-                <SelectValue placeholder="All Stages" />
-              </SelectTrigger>
-              <SelectContent>
-                {STAGE_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {section === "probation" && (
+              <Select
+                value={stageFilter}
+                onValueChange={(v) => setStageFilter(v as typeof stageFilter)}
+              >
+                <SelectTrigger className="h-9 w-[140px]" aria-label="Filter by stage">
+                  <SelectValue placeholder="All Stages" />
+                </SelectTrigger>
+                <SelectContent>
+                  {STAGE_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
 
             {hasFilters && (
               <Button variant="ghost" size="sm" onClick={resetFilters} className="h-9">
@@ -432,39 +656,255 @@ export function SupervisorProbationClient({
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {section === "probation" ? (
+          filteredEvaluations.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+              {hasFilters ? (
+                <>
+                  <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <Search className="size-5" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-semibold">No matching evaluations</p>
+                  <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                    Try adjusting your search or stage filter.
+                  </p>
+                  <Button variant="outline" size="sm" onClick={resetFilters} className="mt-4">
+                    Reset filters
+                  </Button>
+                </>
+              ) : probationTab === "pending" ? (
+                <>
+                  <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                    <CheckCircle2 className="size-5" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-semibold">You&apos;re all caught up</p>
+                  <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                    No probation evaluations are currently awaiting your review.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <ClipboardList className="size-5" aria-hidden="true" />
+                  </div>
+                  <p className="text-sm font-semibold">No submitted evaluations yet</p>
+                  <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                    Completed and HR-submitted probation reviews will appear here.
+                  </p>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-muted/30 hover:bg-muted/30">
+                      <TableHead className="pl-5">Staff Member</TableHead>
+                      <TableHead>Milestone</TableHead>
+                      <TableHead>Due Date</TableHead>
+                      <TableHead>Score</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="pr-5 text-right">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredEvaluations.map((ev) => {
+                      const meta = [
+                        ev.employee?.designation,
+                        ev.employee?.staff_id,
+                        ev.employee?.department,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+
+                      const periodStart = ev.probation_record?.start_date;
+                      const periodEnd = ev.probation_record?.end_date;
+
+                      return (
+                        <TableRow key={ev.id} className="hover:bg-muted/40">
+                          <TableCell className="pl-5">
+                            <div className="flex items-center gap-3">
+                              <div
+                                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/15"
+                                aria-hidden="true"
+                              >
+                                {getInitials(ev.employee?.name)}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="truncate font-medium">
+                                  {ev.employee?.name || "—"}
+                                </p>
+                                {meta && (
+                                  <p className="truncate text-xs text-muted-foreground">
+                                    {meta}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <p className="text-sm font-medium">
+                              {ev.probation_record?.title || "Probation Review"}
+                            </p>
+                            {periodStart && periodEnd && (
+                              <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                                {formatDate(periodStart)} – {formatDate(periodEnd)}
+                              </p>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <p className="text-sm font-medium tabular-nums">
+                              {formatDate(ev.probation_record?.end_date)}
+                            </p>
+                            {renderDeadlineCue(ev)}
+                          </TableCell>
+                          <TableCell>{renderScoreCell(ev)}</TableCell>
+                          <TableCell>
+                            <div>
+                              {statusBadge(ev.status)}
+                              {ev.status === "completed" && ev.hr_decision && (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  Outcome: {HR_DECISION_LABELS[ev.hr_decision]}
+                                </p>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="pr-5 text-right">
+                            <Button
+                              size="sm"
+                              asChild
+                              variant={ev.status === "pending_supervisor" ? "default" : "outline"}
+                            >
+                              <Link href={`/hr/probation/evaluations/${ev.id}`}>
+                                {ev.status === "pending_supervisor" ? (
+                                  <>
+                                    <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
+                                    Evaluate
+                                  </>
+                                ) : (
+                                  <>
+                                    <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                                    View Form
+                                  </>
+                                )}
+                              </Link>
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="divide-y md:hidden">
+                {filteredEvaluations.map((ev) => {
+                  const meta = [
+                    ev.employee?.designation,
+                    ev.employee?.staff_id,
+                    ev.employee?.department,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                  return (
+                    <div key={ev.id} className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/15"
+                            aria-hidden="true"
+                          >
+                            {getInitials(ev.employee?.name)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{ev.employee?.name || "—"}</p>
+                            {meta && (
+                              <p className="truncate text-xs text-muted-foreground">{meta}</p>
+                            )}
+                          </div>
+                        </div>
+                        {statusBadge(ev.status)}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 text-xs">
+                        <div>
+                          <p className="text-muted-foreground">Milestone</p>
+                          <p className="mt-0.5 font-medium text-foreground">
+                            {ev.probation_record?.title || "Probation Review"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Due Date</p>
+                          <p className="mt-0.5 font-medium tabular-nums text-foreground">
+                            {formatDate(ev.probation_record?.end_date)}
+                          </p>
+                          {renderDeadlineCue(ev)}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 pt-1">
+                        <div>{renderScoreCell(ev)}</div>
+                        <Button
+                          size="sm"
+                          asChild
+                          variant={ev.status === "pending_supervisor" ? "default" : "outline"}
+                        >
+                          <Link href={`/hr/probation/evaluations/${ev.id}`}>
+                            {ev.status === "pending_supervisor" ? (
+                              <>
+                                <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
+                                Evaluate
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                                View Form
+                              </>
+                            )}
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )
+        ) : filteredExits.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
             {hasFilters ? (
               <>
                 <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
                   <Search className="size-5" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-semibold">No matching evaluations</p>
+                <p className="text-sm font-semibold">No matching exit clearances</p>
                 <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                  Try adjusting your search or stage filter.
+                  Try adjusting your search query.
                 </p>
                 <Button variant="outline" size="sm" onClick={resetFilters} className="mt-4">
-                  Reset filters
+                  Reset search
                 </Button>
               </>
-            ) : tab === "pending" ? (
+            ) : exitTab === "pending" ? (
               <>
                 <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                   <CheckCircle2 className="size-5" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-semibold">You&apos;re all caught up</p>
+                <p className="text-sm font-semibold">No pending exit clearances</p>
                 <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                  No probation evaluations are currently awaiting your review.
+                  When a team member in your department submits a resignation or exits, their department clearance will appear here.
                 </p>
               </>
             ) : (
               <>
                 <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <ClipboardList className="size-5" aria-hidden="true" />
+                  <UserMinus className="size-5" aria-hidden="true" />
                 </div>
-                <p className="text-sm font-semibold">No submitted evaluations yet</p>
+                <p className="text-sm font-semibold">No exit clearance history yet</p>
                 <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                  Completed and HR-submitted probation reviews will appear here.
+                  Cleared and closed department exit cases will appear here.
                 </p>
               </>
             )}
@@ -476,71 +916,70 @@ export function SupervisorProbationClient({
                 <TableHeader>
                   <TableRow className="bg-muted/30 hover:bg-muted/30">
                     <TableHead className="pl-5">Staff Member</TableHead>
-                    <TableHead>Milestone</TableHead>
-                    <TableHead>Due Date</TableHead>
-                    <TableHead>Score</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead>Exit Details</TableHead>
+                    <TableHead>Exit Date</TableHead>
+                    <TableHead>Handover</TableHead>
+                    <TableHead>Department Status</TableHead>
                     <TableHead className="pr-5 text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.map((ev) => {
+                  {filteredExits.map((c) => {
                     const meta = [
-                      ev.employee?.designation,
-                      ev.employee?.staff_id,
-                      ev.employee?.department,
+                      c.user?.job_title || c.user?.role,
+                      c.user?.staff_id,
+                      c.user?.department,
                     ]
                       .filter(Boolean)
                       .join(" · ");
 
-                    const periodStart = ev.probation_record?.start_date;
-                    const periodEnd = ev.probation_record?.end_date;
-
                     return (
-                      <TableRow key={ev.id} className="hover:bg-muted/40">
+                      <TableRow key={c.id} className="hover:bg-muted/40">
                         <TableCell className="pl-5">
                           <div className="flex items-center gap-3">
                             <div
                               className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/15"
                               aria-hidden="true"
                             >
-                              {getInitials(ev.employee?.name)}
+                              {getInitials(c.user?.name)}
                             </div>
                             <div className="min-w-0">
-                              <p className="truncate font-medium">
-                                {ev.employee?.name || "—"}
-                              </p>
+                              <p className="truncate font-medium">{c.user?.name || "—"}</p>
                               {meta && (
-                                <p className="truncate text-xs text-muted-foreground">
-                                  {meta}
-                                </p>
+                                <p className="truncate text-xs text-muted-foreground">{meta}</p>
                               )}
                             </div>
                           </div>
                         </TableCell>
                         <TableCell>
                           <p className="text-sm font-medium">
-                            {ev.probation_record?.title || "Probation Review"}
+                            {formatEnumLabel(c.exit_type)}
                           </p>
-                          {periodStart && periodEnd && (
-                            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                              {formatDate(periodStart)} – {formatDate(periodEnd)}
-                            </p>
-                          )}
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Notice: {formatEnumLabel(c.notice_type)}
+                          </p>
                         </TableCell>
                         <TableCell>
                           <p className="text-sm font-medium tabular-nums">
-                            {formatDate(ev.probation_record?.end_date)}
+                            {formatDate(c.exit_date)}
                           </p>
-                          {renderDeadlineCue(ev)}
+                          {renderExitDeadlineCue(c)}
                         </TableCell>
-                        <TableCell>{renderScoreCell(ev)}</TableCell>
+                        <TableCell>
+                          <span className="text-xs text-muted-foreground">
+                            {c.department_tasks_handed_over === true
+                              ? "Tasks handed over"
+                              : c.department_tasks_handed_over === false
+                                ? "Handover incomplete"
+                                : "Not yet verified"}
+                          </span>
+                        </TableCell>
                         <TableCell>
                           <div>
-                            {statusBadge(ev.status)}
-                            {ev.status === "completed" && ev.hr_decision && (
+                            {departmentClearanceBadge(c.department_status)}
+                            {c.department_clearer?.name && (
                               <p className="mt-1 text-xs text-muted-foreground">
-                                Outcome: {HR_DECISION_LABELS[ev.hr_decision]}
+                                By {c.department_clearer.name}
                               </p>
                             )}
                           </div>
@@ -548,22 +987,20 @@ export function SupervisorProbationClient({
                         <TableCell className="pr-5 text-right">
                           <Button
                             size="sm"
-                            asChild
-                            variant={ev.status === "pending_supervisor" ? "default" : "outline"}
+                            variant={c.department_status === "pending" ? "default" : "outline"}
+                            onClick={() => setSelectedExitCase(c)}
                           >
-                            <Link href={`/hr/probation/evaluations/${ev.id}`}>
-                              {ev.status === "pending_supervisor" ? (
-                                <>
-                                  <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
-                                  Evaluate
-                                </>
-                              ) : (
-                                <>
-                                  <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
-                                  View Form
-                                </>
-                              )}
-                            </Link>
+                            {c.department_status === "pending" ? (
+                              <>
+                                <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
+                                Clear Department
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                                {c.status === "in_progress" ? "Review / Update" : "View Details"}
+                              </>
+                            )}
                           </Button>
                         </TableCell>
                       </TableRow>
@@ -574,71 +1011,68 @@ export function SupervisorProbationClient({
             </div>
 
             <div className="divide-y md:hidden">
-              {filtered.map((ev) => {
+              {filteredExits.map((c) => {
                 const meta = [
-                  ev.employee?.designation,
-                  ev.employee?.staff_id,
-                  ev.employee?.department,
+                  c.user?.job_title || c.user?.role,
+                  c.user?.staff_id,
+                  c.user?.department,
                 ]
                   .filter(Boolean)
                   .join(" · ");
 
                 return (
-                  <div key={ev.id} className="space-y-3 p-4">
+                  <div key={c.id} className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <div
                           className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-primary/15"
                           aria-hidden="true"
                         >
-                          {getInitials(ev.employee?.name)}
+                          {getInitials(c.user?.name)}
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate font-medium">{ev.employee?.name || "—"}</p>
+                          <p className="truncate font-medium">{c.user?.name || "—"}</p>
                           {meta && (
                             <p className="truncate text-xs text-muted-foreground">{meta}</p>
                           )}
                         </div>
                       </div>
-                      {statusBadge(ev.status)}
+                      {departmentClearanceBadge(c.department_status)}
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <p className="text-muted-foreground">Milestone</p>
+                        <p className="text-muted-foreground">Exit Type</p>
                         <p className="mt-0.5 font-medium text-foreground">
-                          {ev.probation_record?.title || "Probation Review"}
+                          {formatEnumLabel(c.exit_type)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground">Due Date</p>
+                        <p className="text-muted-foreground">Exit Date</p>
                         <p className="mt-0.5 font-medium tabular-nums text-foreground">
-                          {formatDate(ev.probation_record?.end_date)}
+                          {formatDate(c.exit_date)}
                         </p>
-                        {renderDeadlineCue(ev)}
+                        {renderExitDeadlineCue(c)}
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 pt-1">
-                      <div>{renderScoreCell(ev)}</div>
+                    <div className="flex justify-end pt-1">
                       <Button
                         size="sm"
-                        asChild
-                        variant={ev.status === "pending_supervisor" ? "default" : "outline"}
+                        variant={c.department_status === "pending" ? "default" : "outline"}
+                        onClick={() => setSelectedExitCase(c)}
                       >
-                        <Link href={`/hr/probation/evaluations/${ev.id}`}>
-                          {ev.status === "pending_supervisor" ? (
-                            <>
-                              <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
-                              Evaluate
-                            </>
-                          ) : (
-                            <>
-                              <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
-                              View Form
-                            </>
-                          )}
-                        </Link>
+                        {c.department_status === "pending" ? (
+                          <>
+                            <ClipboardCheck className="mr-1.5 size-3.5" aria-hidden="true" />
+                            Clear Department
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                            {c.status === "in_progress" ? "Review / Update" : "View Details"}
+                          </>
+                        )}
                       </Button>
                     </div>
                   </div>
@@ -648,6 +1082,15 @@ export function SupervisorProbationClient({
           </>
         )}
       </section>
+
+      <DepartmentClearanceSheet
+        exitCase={selectedExitCase}
+        open={Boolean(selectedExitCase)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedExitCase(null);
+        }}
+        onUpdated={handleExitUpdated}
+      />
     </div>
   );
 }

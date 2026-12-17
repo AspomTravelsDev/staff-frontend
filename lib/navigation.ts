@@ -125,6 +125,14 @@ export const departmentNav: NavItem[] = [
     badgeLabel: "Probation reviews due or overdue",
   },
   {
+    title: "Exit & Offboarding",
+    url: "/hr/offboarding",
+    icon: ClipboardList,
+    allowedRoles: ["hr", "admin", "account", "it", "super", "md", "mp"],
+    badgeKey: "offboardingQueue",
+    badgeLabel: "Offboarding cases awaiting your action",
+  },
+  {
     title: "Visa Applications",
     url: "/visa/applications",
     icon: FileSearch,
@@ -509,12 +517,12 @@ export const departmentNav: NavItem[] = [
     badgeLabel: "Performance reviews ready for your review",
   },
   {
-    title: "Probation Evaluations",
+    title: "Staff Reviews",
     url: "/performance/probation",
     icon: ClipboardList,
     allowedRoles: ["hr", "super"],
     badgeKey: "probationEvaluations",
-    badgeLabel: "Probation evaluations awaiting your review",
+    badgeLabel: "Probation evaluations & exit clearances awaiting your review",
   },
   {
     title: "General Attendance",

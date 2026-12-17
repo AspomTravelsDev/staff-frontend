@@ -42,6 +42,12 @@ import { getStaffProfileCompleteness } from "@/lib/utils/staff-profile-completen
 const profileSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
   email: z.string().email("Invalid email address"),
+  personal_email: z
+    .string()
+    .email("Invalid email address")
+    .nullable()
+    .optional()
+    .or(z.literal("")),
   staff_id: z.string().nullable().optional(),
   tax_id: z.string().nullable().optional(),
   phone: z.string().nullable().optional(),
@@ -123,6 +129,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
     defaultValues: {
       name: user.name,
       email: user.email,
+      personal_email: user.personal_email || "",
       staff_id: user.staff_id || null,
       tax_id: user.tax_id || null,
       phone: user.phone || null,
@@ -146,6 +153,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
       try {
         const payload = {
           name: values.name,
+          personal_email: values.personal_email?.trim() || null,
           staff_id: values.staff_id || null,
           tax_id: values.tax_id || null,
           phone: values.phone || null,
@@ -247,6 +255,28 @@ export function ProfileForm({ user }: ProfileFormProps) {
                       className="bg-muted/50"
                     />
                   </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="personal_email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Personal Email</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="email"
+                      placeholder="you@example.com"
+                      {...field}
+                      value={field.value || ""}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Used for offboarding and clearance documents.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

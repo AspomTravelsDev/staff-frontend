@@ -7,7 +7,7 @@ import { runAction } from "./run-action";
 
 export type ConfirmationStatus = "on_probation" | "confirmed" | "extended";
 export type ProbationType = "standard" | "custom";
-export type ProbationStage = "1_month" | "3_months" | "6_months" | "1_year" | "custom";
+export type ProbationStage = "1_month" | "3_months" | "6_months" | "custom";
 export type ProbationStatus = "pending" | "extended" | "passed" | "failed" | "cancelled";
 export type ProbationUrgency = "overdue" | "due_soon" | "upcoming" | "completed" | "cancelled";
 export type ProbationEvaluationStatus = "pending_supervisor" | "pending_hr" | "completed";
