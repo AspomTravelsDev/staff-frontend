@@ -1,23 +1,31 @@
 "use client";
 
-import { approvedLeavePayStatus, employmentBoundaryStatus, isNyscCdsDay, type ExportEmployee } from "@/lib/export-confirmation";
+import { approvedLeavePayStatus, employmentBoundaryStatus, isNyscCdsDay, type ExportEmployee, type ExportLeave, type ExportPublicHoliday, type ExportSuspension } from "@/lib/export-confirmation";
+import { buildAttendanceDailySheet, type AttendanceMapEntry } from "@/lib/attendance-export";
+import { exportToCSV, type ExportColumn } from "@/lib/utils/export";
+import { exportAttendanceToExcel, exportFlatTableToExcel } from "@/lib/utils/excel-export";
+import { PublicHolidaysDialog } from "@/components/attendance/public-holidays-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ChevronDown, Download, FileSpreadsheet, FileText, Settings2, QrCode } from "lucide-react";
 import { useState, useEffect, useTransition } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { ClockInRecord, ClockInSummary } from "@/lib/api/clock-in";
 import { Employee } from "@/lib/api/employees";
 import { AttendanceCharts } from "./attendance-charts";
-import type { ExportLeave } from "@/lib/export-confirmation";
-import type { WorkFromHomeRequest } from "@/lib/api/work-from-home";
 import type { AttendanceChartSummary } from "@/lib/utils/attendance-charts";
 import { AttendanceStats } from "./attendance-stats";
 import { AttendanceStatusBlocks, type AttendanceStatus } from "@/components/dashboard/attendance-status-blocks";
 import { AdminAttendanceTable } from "./admin-attendance-table";
 import { DatePickerWithRange } from "@/components/ui/date-range-picker";
-import { TableExportButton } from "@/components/ui/table-export-button";
 import { WallQrPosterDialog } from "@/components/attendance/wall-qr-poster-dialog";
 import { ClockInModeToggle } from "@/components/attendance/clock-in-mode-toggle";
 import { Button } from "@/components/ui/button";
-import { Settings2, QrCode } from "lucide-react";
+import type { WorkFromHomeRequest } from "@/lib/api/work-from-home";
 import {
   Popover,
   PopoverContent,
@@ -25,7 +33,6 @@ import {
 } from "@/components/ui/popover";
 import { DateRange } from "react-day-picker";
 import { format, parseISO } from "date-fns";
-import type { ExportColumn } from "@/lib/utils/export";
 import {
   isLate,
   formatLagosDate,
@@ -49,6 +56,8 @@ interface AttendanceClientProps {
   employees: Employee[];
   approvedLeaves: ExportLeave[];
   approvedWorkFromHome: WorkFromHomeRequest[];
+  suspensions?: ExportSuspension[];
+  publicHolidays?: ExportPublicHoliday[];
   initialFrom?: string;
   initialTo?: string;
   initialUserId?: string;
@@ -66,6 +75,8 @@ export function AttendanceClient({
   employees,
   approvedLeaves,
   approvedWorkFromHome,
+  suspensions = [],
+  publicHolidays = [],
   initialFrom,
   initialTo,
   initialUserId,
@@ -207,15 +218,7 @@ export function AttendanceClient({
   ]);
 
   // Create a map of date_userId to track status (using earliest clock-in time)
-  const attendanceMap = new Map<
-    string,
-    {
-      clockInTime: number;
-      status: "Early" | "Late" | "Late (Permitted)";
-      lateClockOutAt?: string;
-      isHalfDay: boolean;
-    }
-  >();
+  const attendanceMap = new Map<string, AttendanceMapEntry>();
   history.forEach((record) => {
     const dateStr = formatLagosDateForInput(record.clock_in_at);
     if (!dateStr) return;
@@ -332,23 +335,29 @@ export function AttendanceClient({
     exportEmployees = exportEmployees.filter((emp) => emp.id === selectedStaff);
   }
 
-  // Generate rows for each day in range
-  const pivotedRows: Record<string, string>[] = [];
+  // Build the unified daily attendance sheet (used for both Excel .xlsx and CSV exports).
+  const todayLagos = formatLagosDateForInput(new Date());
+  const attendanceSheet = buildAttendanceDailySheet({
+    employees: exportEmployees,
+    attendanceMap,
+    approvedLeaves,
+    approvedWorkFromHome,
+    suspensions,
+    publicHolidays,
+    startDate: startStr,
+    endDate: endStr,
+    today: todayLagos,
+  });
+
   const attendanceDayStatuses: AttendanceStatus[] = [];
-  const extraTotals = new Map<string, { halfDays: number; lateClockOuts: number }>();
-  if (startStr && endStr) {
+  if (exportEmployees.length === 1 && startStr && endStr) {
+    const singleEmp = exportEmployees[0];
     const [sYear, sMonth, sDay] = startStr.split("-").map(Number);
     const [eYear, eMonth, eDay] = endStr.split("-").map(Number);
-
-    const startDateObj = new Date(sYear, sMonth - 1, sDay);
+    const curr = new Date(sYear, sMonth - 1, sDay);
     const endDateObj = new Date(eYear, eMonth - 1, eDay);
 
-    const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const todayLagos = formatLagosDateForInput(new Date());
-
-    const curr = new Date(startDateObj);
     while (curr <= endDateObj) {
-      // The attendance grid represents scheduled working days only.
       if (curr.getDay() === 0 || curr.getDay() === 6) {
         curr.setDate(curr.getDate() + 1);
         continue;
@@ -357,125 +366,44 @@ export function AttendanceClient({
       const m = String(curr.getMonth() + 1).padStart(2, "0");
       const dStr = String(curr.getDate()).padStart(2, "0");
       const dateKey = `${y}-${m}-${dStr}`;
+      const record = attendanceMap.get(`${dateKey}_${singleEmp.id}`);
+      const leavePay = approvedLeavePayStatus(singleEmp, approvedLeaves, dateKey);
+      const onApprovedLeave = leavePay !== null;
+      const onApprovedWfh = approvedWorkFromHome.some(
+        (request) => request.user_id === singleEmp.id && request.start_date <= dateKey && dateKey <= request.end_date,
+      );
+      const isFuture = Boolean(todayLagos && dateKey > todayLagos);
+      const boundary = employmentBoundaryStatus(singleEmp, dateKey);
+      const cds = isNyscCdsDay(singleEmp, dateKey);
 
-      const shortYear = String(y).slice(-2);
-      const formattedDate = `${dStr}/${m}/${shortYear}`;
-      const dayName = daysOfWeek[curr.getDay()];
-
-      const row: Record<string, string> = {
-        day: dayName,
-        date: formattedDate,
-      };
-
-      exportEmployees.forEach((emp) => {
-        const key = `${dateKey}_${emp.id}`;
-        const record = attendanceMap.get(key);
-        const leavePay = approvedLeavePayStatus(emp, approvedLeaves, dateKey);
-        const onApprovedLeave = leavePay !== null;
-        const onApprovedWfh = approvedWorkFromHome.some((request) => request.user_id === emp.id && request.start_date <= dateKey && dateKey <= request.end_date);
-        const isFuture = Boolean(todayLagos && dateKey > todayLagos);
-        const boundary = employmentBoundaryStatus(emp, dateKey);
-        const cds = isNyscCdsDay(emp, dateKey);
-        const status = onApprovedLeave
-          ? leavePay === "Paid leave" ? "Paid Leave" : "Unpaid Leave"
-          : onApprovedWfh
-            ? "Work From Home"
-            : record?.status ?? (isFuture ? "" : (boundary ?? (cds ? "CDS" : "Absent")));
-        row[emp.id] = status;
-        const totals = extraTotals.get(emp.id) ?? { halfDays: 0, lateClockOuts: 0 };
-        if (record?.isHalfDay && !onApprovedLeave && !onApprovedWfh) totals.halfDays++;
-        if (record?.lateClockOutAt) totals.lateClockOuts++;
-        extraTotals.set(emp.id, totals);
-      });
-
-      if (exportEmployees.length === 1) {
-        const singleEmp = exportEmployees[0];
-        const employeeId = singleEmp.id;
-        const record = attendanceMap.get(`${dateKey}_${employeeId}`);
-        const leavePay = approvedLeavePayStatus(singleEmp, approvedLeaves, dateKey);
-        const onApprovedLeave = leavePay !== null;
-        const onApprovedWfh = approvedWorkFromHome.some((request) => request.user_id === employeeId && request.start_date <= dateKey && dateKey <= request.end_date);
-        const isFuture = Boolean(todayLagos && dateKey > todayLagos);
-        const boundary = employmentBoundaryStatus(singleEmp, dateKey);
-        const cds = isNyscCdsDay(singleEmp, dateKey);
-
-        if (onApprovedLeave) {
-          attendanceDayStatuses.push(leavePay === "Paid leave" ? "paid-leave" : "unpaid-leave");
-        } else if (onApprovedWfh) {
-          attendanceDayStatuses.push("work-from-home");
-        } else if (record) {
-          attendanceDayStatuses.push(
-            record.isHalfDay
-              ? "half-day"
-              : record.lateClockOutAt && record.status === "Early"
-                ? "late-clock-out"
-                : record.status === "Early"
-                  ? "on-time"
-                  : record.status === "Late"
-                    ? "late"
-                    : record.status === "Late (Permitted)"
-                      ? "late-permitted"
-                      : "absent",
-          );
-        } else if (!isFuture) {
-          if (boundary === "Not Joined") {
-            attendanceDayStatuses.push("not-joined");
-          } else if (!boundary) {
-            attendanceDayStatuses.push(cds ? "cds" : "absent");
-          }
+      if (onApprovedLeave) {
+        attendanceDayStatuses.push(leavePay === "Paid leave" ? "paid-leave" : "unpaid-leave");
+      } else if (onApprovedWfh) {
+        attendanceDayStatuses.push("work-from-home");
+      } else if (record) {
+        attendanceDayStatuses.push(
+          record.isHalfDay
+            ? "half-day"
+            : record.lateClockOutAt && record.status === "Early"
+              ? "late-clock-out"
+              : record.status === "Early"
+                ? "on-time"
+                : record.status === "Late"
+                  ? "late"
+                  : record.status === "Late (Permitted)"
+                    ? "late-permitted"
+                    : "absent",
+        );
+      } else if (!isFuture) {
+        if (boundary === "Not Joined") {
+          attendanceDayStatuses.push("not-joined");
+        } else if (!boundary) {
+          attendanceDayStatuses.push(cds ? "cds" : "absent");
         }
       }
-
-      pivotedRows.push(row);
       curr.setDate(curr.getDate() + 1);
     }
   }
-
-  const attendanceTotalStatuses = [
-    "Early", "Absent", "Not Joined", "Resigned", "Contract Ended", "CDS", "Late", "Late (Permitted)", "Paid Leave", "Unpaid Leave", "Work From Home",
-    "Leave", "Half Day", "Late Clock Out",
-  ];
-  if (pivotedRows.length > 0) {
-    const statusTotals = new Map<string, Record<string, number>>();
-    for (const status of attendanceTotalStatuses) statusTotals.set(status, {});
-    for (const emp of exportEmployees) {
-      for (const row of pivotedRows) {
-        const status = row[emp.id];
-        const counts = statusTotals.get(status);
-        if (counts) counts[emp.id] = (counts[emp.id] || 0) + 1;
-        if (status === "Paid Leave" || status === "Unpaid Leave") {
-          const leaveCounts = statusTotals.get("Leave")!;
-          leaveCounts[emp.id] = (leaveCounts[emp.id] || 0) + 1;
-        }
-      }
-    }
-    for (const status of attendanceTotalStatuses) {
-      const row: Record<string, string> = { day: `TOTAL - ${status}`, date: "" };
-      for (const emp of exportEmployees) {
-        row[emp.id] = String(status === "Half Day"
-          ? extraTotals.get(emp.id)?.halfDays ?? 0
-          : status === "Late Clock Out"
-            ? extraTotals.get(emp.id)?.lateClockOuts ?? 0
-            : statusTotals.get(status)?.[emp.id] || 0);
-      }
-      pivotedRows.push(row);
-    }
-  }
-
-  const exportColumns: ExportColumn<Record<string, string>>[] = [
-    {
-      header: "Day",
-      key: "day",
-    },
-    {
-      header: "Date",
-      key: "date",
-    },
-    ...exportEmployees.map((emp) => ({
-      header: emp.name,
-      key: (row: Record<string, string>) => row[emp.id] ?? "",
-    })),
-  ];
 
   const lateClockOutExportColumns: ExportColumn<ClockInRecord>[] = [
     { header: "Staff", key: (record) => record.user?.name || record.user_id },
@@ -527,6 +455,9 @@ export function AttendanceClient({
             <PopoverContent align="end" className="w-64 space-y-3">
               <p className="text-sm font-medium">Clock-in settings</p>
               <ClockInModeToggle compact />
+              <div className="border-t pt-3">
+                <PublicHolidaysDialog initialHolidays={publicHolidays} />
+              </div>
             </PopoverContent>
           </Popover>
         </div>
@@ -680,19 +611,55 @@ export function AttendanceClient({
             </SelectContent>
           </Select>
           <fieldset disabled={isPending || historyFailed || (clockOutFilter !== "late" && leaveFailed)}>
-            {clockOutFilter === "late" ? (
-              <TableExportButton
-                data={history}
-                columns={lateClockOutExportColumns}
-                filename={`Late_Clock_Outs_${formatLagosDateForInput(new Date())}`}
-              />
-            ) : (
-              <TableExportButton
-                data={pivotedRows}
-                columns={exportColumns}
-                filename={`Attendance_Export_${formatLagosDateForInput(new Date())}`}
-              />
-            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-2">
+                  <Download className="h-4 w-4" />
+                  Export
+                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    const stamp = formatLagosDateForInput(new Date());
+                    if (clockOutFilter === "late") {
+                      void exportFlatTableToExcel(
+                        history,
+                        lateClockOutExportColumns,
+                        `Late_Clock_Outs_${stamp}`,
+                        "Late Clock Outs",
+                      );
+                    } else {
+                      void exportAttendanceToExcel(
+                        attendanceSheet,
+                        `Attendance_Export_${stamp}`,
+                      );
+                    }
+                  }}
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Export Excel (.xlsx)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    const stamp = formatLagosDateForInput(new Date());
+                    if (clockOutFilter === "late") {
+                      exportToCSV(history, lateClockOutExportColumns, `Late_Clock_Outs_${stamp}`);
+                    } else {
+                      exportToCSV(
+                        attendanceSheet.csvRows,
+                        attendanceSheet.csvColumns,
+                        `Attendance_Export_${stamp}`,
+                      );
+                    }
+                  }}
+                >
+                  <FileText className="h-4 w-4" />
+                  Export CSV (.csv)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </fieldset>
         </div>
       </div>

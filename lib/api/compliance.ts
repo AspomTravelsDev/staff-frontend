@@ -193,6 +193,21 @@ export async function completeComplianceCorrection(id: string, notes: string): P
     return { success: true, data: result.data };
 }
 
+export async function updateComplianceSuspensionDates(
+    id: string,
+    suspension_start_date: string,
+    suspension_end_date: string
+): Promise<ComplianceActionResult<ComplianceIssue>> {
+    const result = await api.patch<ComplianceIssue>(`/api/compliance/${id}/suspension-dates`, {
+        suspension_start_date,
+        suspension_end_date,
+    });
+    if (!result.success) {
+        return { success: false, error: result.error?.error || "Failed to update suspension dates" };
+    }
+    return { success: true, data: result.data };
+}
+
 export async function closeComplianceIssue(
     id: string,
     decisionNotes?: string,

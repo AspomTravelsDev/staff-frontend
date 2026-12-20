@@ -10,6 +10,7 @@ import {
 import { getEmployees } from "@/lib/api/employees";
 import { AttendanceClient } from "./components/attendance-client";
 import { getApprovedLeaveForExport } from "@/lib/api/leave";
+import { getPublicHolidaysForExport, getSuspensionsForExport } from "@/lib/api/export-calendar";
 import { getWorkFromHomeRequests, type WorkFromHomeRequest } from "@/lib/api/work-from-home";
 
 export default async function GlobalAttendancePage(props: {
@@ -45,7 +46,7 @@ export default async function GlobalAttendancePage(props: {
     100,
     lateClockOutsOnly,
   ).catch(() => null);
-  const [historyRes, statsRes, employeesRes, leaveRes, wfhRes] = await Promise.all([
+  const [historyRes, statsRes, employeesRes, leaveRes, wfhRes, suspensionsRes, holidaysRes] = await Promise.all([
     historyPromise,
     getAllClockInStats(from, to, userId, lateClockOutsOnly).catch(() => ({
       success: false,
@@ -56,6 +57,8 @@ export default async function GlobalAttendancePage(props: {
     })),
     getApprovedLeaveForExport(from, to, userId).catch(() => null),
     getWorkFromHomeRequests({ status: "approved", from, to, per_page: 100 }).catch(() => ({ success: false, data: null })),
+    getSuspensionsForExport(from, to, userId).catch(() => []),
+    getPublicHolidaysForExport(from, to).catch(() => []),
   ]);
 
   const stats = statsRes.success && statsRes.data ? statsRes.data.data : null;
@@ -79,6 +82,8 @@ export default async function GlobalAttendancePage(props: {
       approvedLeaves={approvedLeaves}
       leaveFailed={leaveRes === null}
       approvedWorkFromHome={approvedWorkFromHome}
+      suspensions={suspensionsRes}
+      publicHolidays={holidaysRes}
       initialFrom={from}
       initialTo={to}
       initialUserId={userId}

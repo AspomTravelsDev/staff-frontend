@@ -13,14 +13,21 @@ import { AllTaskFilters, DailyTaskRecord } from "@/types/task-types";
 import { DatePickerWithRange } from "@/components/ui/date-range-picker";
 import { format, parseISO } from "date-fns";
 import { DateRange } from "react-day-picker";
-import { X, Download } from "lucide-react";
+import { X, Download, ChevronDown, FileSpreadsheet, FileText } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { useEmployees } from "@/lib/api/hooks/use-employees";
 import { buildTaskDailySheet } from "@/lib/task-daily-export";
 import { exportToCSV } from "@/lib/utils/export";
+import { exportTaskDailyToExcel } from "@/lib/utils/excel-export";
 import { ClockInRecord } from "@/lib/api/clock-in";
-import type { ExportLeave } from "@/lib/export-confirmation";
+import type { ExportLeave, ExportPublicHoliday, ExportSuspension } from "@/lib/export-confirmation";
 
 interface TaskFiltersProps {
   filters: AllTaskFilters;
@@ -28,10 +35,21 @@ interface TaskFiltersProps {
   attendance?: ClockInRecord[];
   approvedLeaves?: ExportLeave[];
   approvedWorkFromHome?: { user_id: string; start_date: string; end_date: string }[];
+  suspensions?: ExportSuspension[];
+  publicHolidays?: ExportPublicHoliday[];
   exportError?: string;
 }
 
-export function TaskFilters({ filters, records, attendance, approvedLeaves = [], approvedWorkFromHome = [], exportError }: TaskFiltersProps) {
+export function TaskFilters({
+  filters,
+  records,
+  attendance,
+  approvedLeaves = [],
+  approvedWorkFromHome = [],
+  suspensions = [],
+  publicHolidays = [],
+  exportError,
+}: TaskFiltersProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -189,9 +207,18 @@ export function TaskFilters({ filters, records, attendance, approvedLeaves = [],
     exportEmployees = exportEmployees.filter((emp) => emp.id === filters.user_id);
   }
 
-  const { rows: pivotedRows, columns: pivotedExportColumns, dailyRowCount } = buildTaskDailySheet({
-    employees: exportEmployees, records, attendance, leaves: approvedLeaves, workFromHome: approvedWorkFromHome, startDate: startStr, endDate: endStr,
+  const taskDailySheet = buildTaskDailySheet({
+    employees: exportEmployees,
+    records,
+    attendance,
+    leaves: approvedLeaves,
+    workFromHome: approvedWorkFromHome,
+    suspensions,
+    publicHolidays,
+    startDate: startStr,
+    endDate: endStr,
   });
+  const { rows: pivotedRows, columns: pivotedExportColumns, dailyRowCount } = taskDailySheet;
 
   return (
     <div className="flex flex-col sm:flex-row gap-4 items-end sm:items-center bg-card p-4 rounded-lg border">
@@ -252,25 +279,47 @@ export function TaskFilters({ filters, records, attendance, approvedLeaves = [],
       {exportError && <p role="alert" className="text-xs text-destructive">{exportError} Refresh the page to export accurate totals.</p>}
       <div className="flex items-center gap-2 mt-auto ml-auto">
         {dailyRowCount > 0 && (
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!!exportError || isLoadingEmployees}
-              title={exportError || "Weekdays only. Approved leave and absent days are counted separately from missed submissions."}
-              onClick={() =>
-                exportToCSV(
-                  pivotedRows,
-                  pivotedExportColumns,
-                  `Staff_Tasks_Daily_Sheet_${filters.start_date || filters.date || "Export"}`
-                )
-              }
-              className="gap-2"
-            >
-              <Download className="h-4 w-4" />
-              Export Daily Sheet
-            </Button>
-          </>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!!exportError || isLoadingEmployees}
+                title={exportError || "Weekdays only. Approved leave, suspensions, public holidays, and absent days are counted separately from missed submissions."}
+                className="gap-2"
+              >
+                <Download className="h-4 w-4" />
+                Export Daily Sheet
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem
+                onSelect={() => {
+                  const stamp = filters.start_date || filters.date || "Export";
+                  void exportTaskDailyToExcel(
+                    taskDailySheet,
+                    `Staff_Tasks_Daily_Sheet_${stamp}`,
+                  );
+                }}
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Export Excel (.xlsx)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() =>
+                  exportToCSV(
+                    pivotedRows,
+                    pivotedExportColumns,
+                    `Staff_Tasks_Daily_Sheet_${filters.start_date || filters.date || "Export"}`,
+                  )
+                }
+              >
+                <FileText className="h-4 w-4" />
+                Export CSV (.csv)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
         {(filters.date ||
           filters.start_date ||

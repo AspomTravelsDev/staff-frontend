@@ -6,6 +6,7 @@ import { BackfillReportDialog } from "./components/backfill-report-dialog";
 import { format } from "date-fns";
 import { getAllClockInsForFilters } from "@/lib/api/clock-in";
 import { getApprovedLeaveForExport } from "@/lib/api/leave";
+import { getPublicHolidaysForExport, getSuspensionsForExport } from "@/lib/api/export-calendar";
 import { getWorkFromHomeRequests, type WorkFromHomeRequest } from "@/lib/api/work-from-home";
 
 interface PageProps {
@@ -41,12 +42,14 @@ export default async function HRTasksPage({ searchParams }: PageProps) {
   const fromDate = filters.start_date || filters.date;
   const toDate = filters.end_date || filters.date;
 
-  const [overview, attendanceResult, leaveResult, wfhRes, exportOverview] = await Promise.all([
+  const [overview, attendanceResult, leaveResult, wfhRes, exportOverview, suspensions, publicHolidays] = await Promise.all([
     getDailyTasksOverview(filters),
     getAllClockInsForFilters(fromDate, toDate, filters.user_id).then(data => ({ data, error: "" })).catch(() => ({ data: [], error: "Attendance could not be loaded." })),
     getApprovedLeaveForExport(fromDate, toDate, filters.user_id).then(data => ({ data, error: "" })).catch(() => ({ data: [], error: "Leave records could not be loaded." })),
     getWorkFromHomeRequests({ status: "approved", from: fromDate, to: toDate, per_page: 200 }).catch(() => ({ success: false, data: null })),
     filters.report_submitted !== undefined ? getDailyTasksOverview({ ...filters, report_submitted: undefined }) : Promise.resolve(null),
+    getSuspensionsForExport(fromDate, toDate, filters.user_id).catch(() => []),
+    getPublicHolidaysForExport(fromDate, toDate).catch(() => []),
   ]);
 
   const wfhPayload = wfhRes.success ? wfhRes.data?.data : null;
@@ -81,6 +84,8 @@ export default async function HRTasksPage({ searchParams }: PageProps) {
         attendance={attendanceResult.data}
         approvedLeaves={leaveResult.data}
         approvedWorkFromHome={approvedWorkFromHome}
+        suspensions={suspensions}
+        publicHolidays={publicHolidays}
         exportError={attendanceResult.error || leaveResult.error}
       />
 

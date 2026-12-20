@@ -36,6 +36,7 @@ import {
   closeComplianceIssue,
   saveComplianceCorrection,
   completeComplianceCorrection,
+  updateComplianceSuspensionDates,
 } from "@/lib/api/compliance";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -51,7 +52,7 @@ import type { CorrectionPlan, ComplianceDecisionOptions } from "@/lib/types/comp
 import { DecisionPolicyFields } from "./decision-policy-fields";
 import { CorrectionPlanFields } from "./correction-plan-fields";
 import { lagosDateKey } from "@/lib/utils/employee-headcount";
-import { complianceOutcomeAmounts, defaultSuspensionDays, isSuspensionOutcome } from "@/lib/compliance-outcome";
+import { calculateSuspensionEndDate, complianceOutcomeAmounts, defaultSuspensionDays, isSuspensionOutcome } from "@/lib/compliance-outcome";
 
 import { useUser } from "@/providers/user-provider";
 
@@ -110,6 +111,9 @@ function ComplianceQueryWorkspace({
   const [outcome, setOutcome] = useState("");
   const [awardPoints, setAwardPoints] = useState(String(issue.points ?? 1));
   const [suspensionDays, setSuspensionDays] = useState("");
+  const [suspensionStartDate, setSuspensionStartDate] = useState(issue.suspension_start_date || "");
+  const [suspensionEndDate, setSuspensionEndDate] = useState(issue.suspension_end_date || "");
+  const [savingSuspensionDates, setSavingSuspensionDates] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [detailCloseReason, setDetailCloseReason] = useState(issue.decision_notes || "");
@@ -124,7 +128,11 @@ function ComplianceQueryWorkspace({
   const amounts = complianceOutcomeAmounts(outcome, Number(awardPoints), Number(suspensionDays));
   function chooseOutcome(next: string) {
     setOutcome(next);
-    setSuspensionDays(defaultSuspensionDays(next));
+    const defaultDays = defaultSuspensionDays(next);
+    setSuspensionDays(defaultDays);
+    if (isSuspensionOutcome(next) && suspensionStartDate && defaultDays) {
+      setSuspensionEndDate(calculateSuspensionEndDate(suspensionStartDate, Number(defaultDays)));
+    }
   }
 
   const handleAddComment = async () => {
@@ -160,6 +168,9 @@ function ComplianceQueryWorkspace({
     if (suspension && (!suspensionDays.trim() || !Number.isFinite(amounts.deductionDays) || amounts.deductionDays <= 0)) {
       toast.error("Enter the suspension duration in working days."); return;
     }
+    if (suspension && suspensionStartDate && (!suspensionEndDate || suspensionEndDate < suspensionStartDate)) {
+      toast.error("Enter a valid suspension end date on or after the start date."); return;
+    }
     setResolving(true);
     try {
       const res = await resolveComplianceOccurrence(
@@ -170,7 +181,11 @@ function ComplianceQueryWorkspace({
         evidence,
         decisionNotes,
         correctionRequired ? correctionPlan : undefined,
-        decisionOptions,
+        {
+          ...decisionOptions,
+          suspension_start_date: suspension && suspensionStartDate ? suspensionStartDate : undefined,
+          suspension_end_date: suspension && suspensionEndDate ? suspensionEndDate : undefined,
+        },
       );
       if (!res.success) {
         toast.error(res.error || "Failed to record query outcome");
@@ -214,6 +229,29 @@ function ComplianceQueryWorkspace({
   }
 
 
+
+  async function handleSaveSuspensionDates() {
+    if (!issueId || savingSuspensionDates) return;
+    if (!suspensionStartDate || !suspensionEndDate || suspensionEndDate < suspensionStartDate) {
+      toast.error("Enter a valid suspension start and end date.");
+      return;
+    }
+    setSavingSuspensionDates(true);
+    try {
+      const result = await updateComplianceSuspensionDates(issueId, suspensionStartDate, suspensionEndDate);
+      if (!result.success) {
+        toast.error(result.error || "Could not update suspension dates");
+        return;
+      }
+      toast.success("Suspension dates saved");
+      await fetchDetails();
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update suspension dates");
+    } finally {
+      setSavingSuspensionDates(false);
+    }
+  }
 
   return (
     <Surface open={open} onOpenChange={onOpenChange}>
@@ -294,6 +332,63 @@ function ComplianceQueryWorkspace({
                     </p>
                   </div>
                 )}
+
+              {isSuspensionOutcome(issue.outcome || "") && (
+                <div className="pt-2 border-t border-blue-200/60 dark:border-blue-800/60 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-semibold text-xs text-foreground">Suspension dates</h4>
+                    <span className="text-xs text-muted-foreground">
+                      {issue.suspension_start_date && issue.suspension_end_date
+                        ? `${format(new Date(`${issue.suspension_start_date}T12:00:00`), "PPP")} – ${format(new Date(`${issue.suspension_end_date}T12:00:00`), "PPP")}`
+                        : "Not scheduled"}
+                    </span>
+                  </div>
+                  {isAdmin && (
+                    <details className="rounded-md border bg-background/80 p-3">
+                      <summary className="cursor-pointer text-xs font-medium">
+                        {issue.suspension_start_date ? "Edit suspension dates" : "Set suspension dates"}
+                      </summary>
+                      <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label htmlFor="detail-suspension-start" className="text-xs">Start date</Label>
+                          <Input
+                            id="detail-suspension-start"
+                            type="date"
+                            value={suspensionStartDate}
+                            disabled={savingSuspensionDates}
+                            onChange={event => {
+                              const nextStart = event.target.value;
+                              setSuspensionStartDate(nextStart);
+                              if (nextStart && issue.deduction_days) {
+                                setSuspensionEndDate(calculateSuspensionEndDate(nextStart, Number(issue.deduction_days)));
+                              }
+                            }}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label htmlFor="detail-suspension-end" className="text-xs">End date</Label>
+                          <Input
+                            id="detail-suspension-end"
+                            type="date"
+                            value={suspensionEndDate}
+                            min={suspensionStartDate || undefined}
+                            disabled={savingSuspensionDates}
+                            onChange={event => setSuspensionEndDate(event.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="mt-3"
+                        disabled={savingSuspensionDates || !suspensionStartDate || !suspensionEndDate}
+                        onClick={() => void handleSaveSuspensionDates()}
+                      >
+                        {savingSuspensionDates ? "Saving…" : "Save dates"}
+                      </Button>
+                    </details>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -308,7 +403,30 @@ function ComplianceQueryWorkspace({
               ) : (
                 issue?.comments?.map((c) => {
                   const isMine = c.user_id === currentUser?.id;
-                  return (
+                  async function handleSaveSuspensionDates() {
+    if (!issueId || savingSuspensionDates) return;
+    if (!suspensionStartDate || !suspensionEndDate || suspensionEndDate < suspensionStartDate) {
+      toast.error("Enter a valid suspension start and end date.");
+      return;
+    }
+    setSavingSuspensionDates(true);
+    try {
+      const result = await updateComplianceSuspensionDates(issueId, suspensionStartDate, suspensionEndDate);
+      if (!result.success) {
+        toast.error(result.error || "Could not update suspension dates");
+        return;
+      }
+      toast.success("Suspension dates saved");
+      await fetchDetails();
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update suspension dates");
+    } finally {
+      setSavingSuspensionDates(false);
+    }
+  }
+
+  return (
                     <div
                       key={c.id}
                       className={`flex gap-3 ${isMine ? "flex-row-reverse" : ""}`}
@@ -393,8 +511,52 @@ function ComplianceQueryWorkspace({
               {outcome && !noAction && <div className="space-y-1.5">
                 {suspension ? <>
                   <Label htmlFor="suspension-days">Suspension (working days)</Label>
-                  <Input id="suspension-days" className="max-w-36" type="number" min="0.5" step="0.5" value={suspensionDays} readOnly={outcome === "One-day Suspension" || outcome === "Three-day Suspension"} onChange={event => setSuspensionDays(event.target.value)} />
+                  <Input
+                    id="suspension-days"
+                    className="max-w-36"
+                    type="number"
+                    min="0.5"
+                    step="0.5"
+                    value={suspensionDays}
+                    readOnly={outcome === "One-day Suspension" || outcome === "Three-day Suspension"}
+                    onChange={event => {
+                      const nextDays = event.target.value;
+                      setSuspensionDays(nextDays);
+                      if (suspensionStartDate && Number(nextDays) > 0) {
+                        setSuspensionEndDate(calculateSuspensionEndDate(suspensionStartDate, Number(nextDays)));
+                      }
+                    }}
+                  />
                   <p className="text-xs text-muted-foreground">{amounts.deductionDays || 0} payroll deduction day(s). No occurrences added.</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="suspension-start-date">Suspension start date</Label>
+                      <Input
+                        id="suspension-start-date"
+                        type="date"
+                        value={suspensionStartDate}
+                        onChange={event => {
+                          const nextStart = event.target.value;
+                          setSuspensionStartDate(nextStart);
+                          if (nextStart && amounts.deductionDays > 0) {
+                            setSuspensionEndDate(calculateSuspensionEndDate(nextStart, amounts.deductionDays));
+                          } else if (!nextStart) {
+                            setSuspensionEndDate("");
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="suspension-end-date">Suspension end date</Label>
+                      <Input
+                        id="suspension-end-date"
+                        type="date"
+                        value={suspensionEndDate}
+                        min={suspensionStartDate || undefined}
+                        onChange={event => setSuspensionEndDate(event.target.value)}
+                      />
+                    </div>
+                  </div>
                 </> : <>
                   <Label htmlFor="award-points">Occurrences</Label>
                   <Input id="award-points" className="max-w-36" type="number" min="0" max="20" step="0.5" value={awardPoints} onChange={event => setAwardPoints(event.target.value)} />

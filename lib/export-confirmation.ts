@@ -89,6 +89,29 @@ export function leavePayStatus(employee: ExportEmployee, leave: ExportLeave, dat
   return confirmationStatus(employee, date) === "Confirmed" ? "Paid leave" : "Unpaid leave";
 }
 
+export interface ExportSuspension {
+  id?: string;
+  employeeId: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface ExportPublicHoliday {
+  id?: string;
+  date: string;
+  name: string;
+}
+
+export function isSuspendedOnDate(employeeId: string, suspensions: ExportSuspension[], date: string): boolean {
+  return suspensions.some(
+    (s) => s.employeeId === employeeId && s.startDate <= date && date <= s.endDate
+  );
+}
+
+export function isPublicHoliday(holidays: ExportPublicHoliday[], date: string): boolean {
+  return holidays.some((h) => h.date === date);
+}
+
 /** Count each approved weekday once; the end date is the resumption date. */
 export function approvedLeavePayStatus(employee: ExportEmployee, leaves: ExportLeave[], date: string) {
   const matches = leaves.filter(leave => leave.employeeId === employee.id && leave.status.toLowerCase() === "approved" && leave.startDate <= date && date < leave.endDate);

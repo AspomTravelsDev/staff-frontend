@@ -13,6 +13,8 @@ export interface ComplianceDecisionOptions {
     prior_coaching_id?: string | null;
     related_incident_id?: string | null;
     separate_breach_reason?: string;
+    suspension_start_date?: string | null;
+    suspension_end_date?: string | null;
 }
 
 export interface CompliancePolicyContext {
@@ -93,6 +95,8 @@ export interface ComplianceIssue {
     comments?: ComplianceComment[];
     latest_comment?: ComplianceComment | null;
     deduction_days?: number;
+    suspension_start_date?: string | null;
+    suspension_end_date?: string | null;
     has_new_replies?: boolean;
 }
 
