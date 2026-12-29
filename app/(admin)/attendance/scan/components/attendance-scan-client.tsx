@@ -820,13 +820,17 @@ export function AttendanceScanClient({
         </div>
       </main>
 
-      {/* Smart Clock-Out Confirmation (prevents mistaking Break for End Shift) */}
+      {/* Smart Clock-Out Confirmation (prevents mistaking Break for End Shift / confirms early clock-out) */}
       <AlertDialog open={clockOutConfirmOpen} onOpenChange={setClockOutConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>End your shift for today?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {isAfterSixPm ? "End your shift for today?" : "Clock out early?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              This marks your workday as finished and you won&apos;t be able to clock back in today. If you are only stepping out, take a break instead.
+              {isAfterSixPm
+                ? "This marks your workday as finished and you won't be able to clock back in today. If you are only stepping out, take a break instead."
+                : "It is before 6:00 PM. Are you sure you want to clock out early? This marks your workday as finished and you won't be able to clock back in today. If you are only stepping out, take a break instead."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <Button
@@ -852,7 +856,7 @@ export function AttendanceScanClient({
                 setScannerOpen(true);
               }}
             >
-              Yes, Scan QR to End Shift
+              {isAfterSixPm ? "Yes, Scan QR to End Shift" : "Yes, Clock Out Early"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

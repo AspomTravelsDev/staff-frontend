@@ -64,6 +64,17 @@ function formatBreakElapsed(totalSeconds: number): string {
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
 
+function isBeforeSixPmLagos(date: Date = new Date()): boolean {
+  const lagosHour = Number(
+    date.toLocaleString("en-GB", {
+      hour: "2-digit",
+      hour12: false,
+      timeZone: "Africa/Lagos",
+    })
+  );
+  return lagosHour < 18;
+}
+
 export function ClockInWidget() {
   const router = useRouter();
   const { isButtonEnabled, isQrCodeEnabled, mode } = useClockInMode();
@@ -72,6 +83,7 @@ export function ClockInWidget() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [clockOutDialogOpen, setClockOutDialogOpen] = useState(false);
+  const [isEarlyClockOut, setIsEarlyClockOut] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isClockedIn = Boolean(status && !status.clock_out_at);
@@ -361,6 +373,7 @@ export function ClockInWidget() {
                     disabled={loading}
                     onClick={() => {
                       setMenuOpen(false);
+                      setIsEarlyClockOut(isBeforeSixPmLagos());
                       setClockOutDialogOpen(true);
                     }}
                     className="w-full h-auto px-2.5 py-2 justify-start gap-2.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
@@ -378,9 +391,13 @@ export function ClockInWidget() {
             <AlertDialog open={clockOutDialogOpen} onOpenChange={setClockOutDialogOpen}>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>End your shift for today?</AlertDialogTitle>
+                  <AlertDialogTitle>
+                    {isEarlyClockOut ? "Clock out early?" : "End your shift for today?"}
+                  </AlertDialogTitle>
                   <AlertDialogDescription>
-                    This marks your workday as finished and you won&apos;t be able to clock back in today. If you are only stepping out, take a break instead.
+                    {isEarlyClockOut
+                      ? "It is before 6:00 PM. Are you sure you want to clock out early? This marks your workday as finished and you won't be able to clock back in today. If you are only stepping out, take a break instead."
+                      : "This marks your workday as finished and you won't be able to clock back in today. If you are only stepping out, take a break instead."}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <Button
@@ -402,7 +419,7 @@ export function ClockInWidget() {
                     variant="destructive"
                     onClick={handleClockOut}
                   >
-                    Yes, End Shift
+                    {isEarlyClockOut ? "Yes, Clock Out Early" : "Yes, End Shift"}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
