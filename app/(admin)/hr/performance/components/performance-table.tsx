@@ -35,7 +35,7 @@ export function PerformanceTable({ results }: { results: PerformanceResult[] }) 
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <AppraisalPdfButton reviewId={result.id} label="Download PDF" />
+            <AppraisalPdfButton resultId={result.id} label="Download PDF" />
             <Button variant="outline" asChild>
               <Link
                 href={`/hr/performance/${result.id}`}

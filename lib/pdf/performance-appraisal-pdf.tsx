@@ -122,11 +122,8 @@ export function normalizeAppraisalForPdf(
 
   const byStage = new Map<string, AppraisalAssessment>();
   for (const assessment of rawAssessments) {
-    if (!assessment) continue;
-    const existing = byStage.get(assessment.stage);
-    if (!existing || assessment.status === "submitted") {
-      byStage.set(assessment.stage, assessment);
-    }
+    if (!assessment || assessment.status !== "submitted") continue;
+    byStage.set(assessment.stage, assessment);
   }
 
   const assessments = Array.from(byStage.values()).sort(
@@ -187,6 +184,22 @@ export function normalizeAppraisalForPdf(
     criteria: source.criteria,
     assessments,
   };
+}
+
+export function getReviewerFeedbackAssessments(
+  assessments: AppraisalAssessment[],
+  type: AppraisalType = "monthly_kpi",
+): AppraisalAssessment[] {
+  return assessments.filter((assessment) => {
+    if (type === "monthly_kpi" && assessment.stage === "self") return false;
+    const hasSections = Object.values(assessment.section_comments ?? {}).some(
+      (val) => Boolean(val && val.trim()),
+    );
+    const hasOverallComment = Boolean(
+      assessment.comment && assessment.comment.trim(),
+    );
+    return hasSections || hasOverallComment;
+  });
 }
 
 function stageTitle(
@@ -252,6 +265,7 @@ const styles = StyleSheet.create({
   },
   docTitle: {
     fontSize: 12.5,
+    lineHeight: 1.25,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
   },
@@ -265,12 +279,14 @@ const styles = StyleSheet.create({
   },
   employeeTitle: {
     fontSize: 16,
+    lineHeight: 1.25,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
-    marginBottom: 3,
+    marginBottom: 4,
   },
   employeeSubline: {
     fontSize: 9.5,
+    lineHeight: 1.35,
     color: "#475569",
   },
   infoTable: {
@@ -348,12 +364,14 @@ const styles = StyleSheet.create({
   },
   scoreBannerBand: {
     fontSize: 13,
+    lineHeight: 1.25,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
-    marginBottom: 3,
+    marginBottom: 4,
   },
   scoreBannerCaption: {
     fontSize: 8.5,
+    lineHeight: 1.3,
     color: "#475569",
   },
   scoreBannerRight: {
@@ -368,12 +386,14 @@ const styles = StyleSheet.create({
   },
   scorePrimary: {
     fontSize: 18,
+    lineHeight: 1.2,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
-    marginBottom: 3,
+    marginBottom: 5,
   },
   scoreSecondary: {
     fontSize: 8.5,
+    lineHeight: 1.3,
     fontFamily: "Helvetica-Bold",
     color: "#334155",
   },
@@ -398,16 +418,19 @@ const styles = StyleSheet.create({
   },
   stageCardScore: {
     fontSize: 14,
+    lineHeight: 1.2,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
-    marginBottom: 3,
+    marginBottom: 4,
   },
   stageCardMeta: {
     fontSize: 8,
+    lineHeight: 1.3,
     color: "#64748b",
   },
   sectionHeading: {
     fontSize: 10.5,
+    lineHeight: 1.25,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
     marginTop: 10,
@@ -689,7 +712,7 @@ export function PerformanceAppraisalPdfDocument({
               <Text>
                 {data.completed_at
                   ? formatAppraisalTime(data.completed_at)
-                  : "Completed"}
+                  : "In Progress"}
               </Text>
             </View>
             <View style={styles.infoLabelCell}>
@@ -850,62 +873,85 @@ export function PerformanceAppraisalPdfDocument({
           </View>
         )}
 
-        {/* Qualitative Comments & Reflections */}
+        {/* Qualitative Comments / Reviewer Feedback (self-assessment hidden on monthly KPIs) */}
         <Text style={styles.sectionHeading} minPresenceAhead={60}>
-          Qualitative Reflections, Reviewer Feedback & Recommendations
+          {isStructured
+            ? "Qualitative Reflections, Reviewer Feedback & Recommendations"
+            : "Reviewer Feedback & Recommendations"}
         </Text>
-        {data.assessments.map((assessment) => {
-          const sections = Object.entries(assessment.section_comments ?? {}).filter(
-            ([, val]) => Boolean(val && val.trim()),
+        {(() => {
+          const reviewerComments = getReviewerFeedbackAssessments(
+            data.assessments,
+            data.type,
           );
-          const hasOverallComment = Boolean(
-            assessment.comment && assessment.comment.trim(),
-          );
-          if (!sections.length && !hasOverallComment) return null;
+          if (reviewerComments.length === 0) {
+            return (
+              <View style={styles.commentCard} wrap={false}>
+                <View style={styles.commentBody}>
+                  <Text style={{ fontSize: 8.5, color: "#64748b" }}>
+                    {isStructured
+                      ? "No comments have been submitted yet."
+                      : "No reviewer comments have been submitted yet."}
+                  </Text>
+                </View>
+              </View>
+            );
+          }
 
-          return (
-            <View
-              key={assessment.id}
-              style={styles.commentCard}
-              wrap={false}
-            >
-              <View style={styles.commentHeader}>
-                <Text style={styles.commentStageTitle}>
-                  {stageTitle(assessment.stage, data)} ·{" "}
-                  {assessment.assessor_name ||
-                    (assessment.stage === "self"
-                      ? data.employee_name
-                      : assessment.stage === "mp"
-                        ? data.mp_reviewer_name
-                        : "Reviewer")}
-                </Text>
-                <Text style={styles.commentTimestamp}>
-                  {assessment.submitted_at
-                    ? `Submitted ${formatAppraisalTime(assessment.submitted_at)}`
-                    : ""}
-                </Text>
+          return reviewerComments.map((assessment) => {
+            const sections = Object.entries(
+              assessment.section_comments ?? {},
+            ).filter(([, val]) => Boolean(val && val.trim()));
+            const hasOverallComment = Boolean(
+              assessment.comment && assessment.comment.trim(),
+            );
+
+            return (
+              <View
+                key={assessment.id}
+                style={styles.commentCard}
+                wrap={false}
+              >
+                <View style={styles.commentHeader}>
+                  <Text style={styles.commentStageTitle}>
+                    {stageTitle(assessment.stage, data)} ·{" "}
+                    {assessment.assessor_name ||
+                      (assessment.stage === "self"
+                        ? data.employee_name
+                        : assessment.stage === "mp"
+                          ? data.mp_reviewer_name
+                          : "Reviewer")}
+                  </Text>
+                  <Text style={styles.commentTimestamp}>
+                    {assessment.submitted_at
+                      ? `Submitted ${formatAppraisalTime(assessment.submitted_at)}`
+                      : ""}
+                  </Text>
+                </View>
+                <View style={styles.commentBody}>
+                  {sections.map(([key, text]) => (
+                    <View key={key} style={styles.commentSectionBlock}>
+                      <Text style={styles.commentSectionLabel}>
+                        {SECTION_COMMENT_LABELS[key] ?? key}:
+                      </Text>
+                      <Text style={styles.commentSectionBody}>{text}</Text>
+                    </View>
+                  ))}
+                  {hasOverallComment && (
+                    <View style={styles.commentSectionBlock}>
+                      <Text style={styles.commentSectionLabel}>
+                        Overall Comment:
+                      </Text>
+                      <Text style={styles.commentSectionBody}>
+                        {assessment.comment}
+                      </Text>
+                    </View>
+                  )}
+                </View>
               </View>
-              <View style={styles.commentBody}>
-                {sections.map(([key, text]) => (
-                  <View key={key} style={styles.commentSectionBlock}>
-                    <Text style={styles.commentSectionLabel}>
-                      {SECTION_COMMENT_LABELS[key] ?? key}:
-                    </Text>
-                    <Text style={styles.commentSectionBody}>{text}</Text>
-                  </View>
-                ))}
-                {hasOverallComment && (
-                  <View style={styles.commentSectionBlock}>
-                    <Text style={styles.commentSectionLabel}>Overall Comment:</Text>
-                    <Text style={styles.commentSectionBody}>
-                      {assessment.comment}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          );
-        })}
+            );
+          });
+        })()}
 
         {/* Detailed Criterion-by-Criterion Table */}
         <Text style={styles.sectionHeading} minPresenceAhead={80}>

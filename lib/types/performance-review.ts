@@ -7,6 +7,7 @@ export interface ReviewSummary {
   employee_name: string;
   employee_staff_id: string;
   department: string;
+  is_supervisor?: boolean;
   month: string;
   type: AppraisalType;
   submission_deadline: string;
@@ -16,6 +17,7 @@ export interface ReviewSummary {
   compliance_reviewer_name: string | null;
   mp_reviewer_name: string;
   status: AppraisalStatus;
+  completed_at?: string | null;
   stage: "reviewer" | "supervisor" | "hr" | "compliance" | "mp" | null;
   current_stage: "reviewer" | "supervisor" | "hr" | "compliance" | "mp" | null;
   review_progress: { stage: "self" | "reviewer" | "supervisor" | "hr" | "compliance" | "mp"; status: "waiting" | "ready" | "completed" }[];

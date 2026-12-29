@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { callAction } from "@/lib/api/action-result";
 import { getAppraisalById } from "@/lib/api/performance-appraisal";
+import { getCompletedResult } from "@/lib/api/performance.actions";
 import { getAssignedReview } from "@/lib/api/performance-review.actions";
 import type { AppraisalPdfSource } from "@/lib/pdf/performance-appraisal-pdf";
 
@@ -13,6 +14,7 @@ interface AppraisalPdfButtonProps
   extends Omit<ComponentProps<typeof Button>, "onClick"> {
   data?: AppraisalPdfSource | null;
   reviewId?: string;
+  resultId?: string;
   appraisalId?: string;
   label?: string;
   iconOnly?: boolean;
@@ -36,6 +38,7 @@ export async function downloadAppraisalPdf(source: AppraisalPdfSource) {
 export function AppraisalPdfButton({
   data,
   reviewId,
+  resultId,
   appraisalId,
   label = "Download PDF",
   iconOnly = false,
@@ -51,7 +54,9 @@ export function AppraisalPdfButton({
     setLoading(true);
     try {
       let resolved: AppraisalPdfSource | null = data ?? null;
-      if (!resolved && reviewId) {
+      if (!resolved && resultId) {
+        resolved = await callAction(() => getCompletedResult(resultId));
+      } else if (!resolved && reviewId) {
         resolved = await callAction(() => getAssignedReview(reviewId));
       } else if (!resolved && appraisalId) {
         resolved = await getAppraisalById(appraisalId);
