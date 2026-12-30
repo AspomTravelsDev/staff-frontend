@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { submitApplication, redirectToPreviousStep } from "../actions";
 import { uploadPublicFile } from "@/lib/api/public-upload";
 import { Button } from "@/components/ui/button";
@@ -9,11 +9,6 @@ import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { RequiredSignedAssetDocument } from "@/lib/types/hr";
 import { MediaData } from "@/lib/types/form-data";
-
-type FormState = {
-  error?: string;
-  success?: boolean;
-};
 
 interface SignedDocument {
   fileName: string;
@@ -137,13 +132,21 @@ export function Step8UploadSigned({
   requiredAssetDocuments?: RequiredSignedAssetDocument[];
   isNyscOptional?: boolean;
 }) {
-  const [previews, setPreviews] = useState<Record<string, string | null>>({});
+  const [selectedSupportingFiles, setSelectedSupportingFiles] = useState<
+    Record<string, File | null>
+  >({});
+  const [selectedSignedFiles, setSelectedSignedFiles] = useState<
+    Record<string, File | null>
+  >({});
 
+  const [persistedMediaData, setPersistedMediaData] = useState<MediaData>(
+    initialMediaData || {},
+  );
   const [persistedSignedDocuments, setPersistedSignedDocuments] =
     useState<SignedDocumentsData>(initialData || {});
 
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [fileErrors, setFileErrors] = useState<{
     [key: string]: string | null;
@@ -170,11 +173,12 @@ export function Step8UploadSigned({
   ];
 
   const handleSupportingFileChange = (
-    e: React.ChangeEvent<HTMLInputElement>,
+    e: ChangeEvent<HTMLInputElement>,
     fieldName: string
   ) => {
     const file = e.target.files?.[0];
     setFileErrors((prev) => ({ ...prev, [fieldName]: null }));
+    setSubmitError(null);
 
     if (file) {
       const validTypes = ["application/pdf", "image/jpeg", "image/png"];
@@ -183,7 +187,7 @@ export function Step8UploadSigned({
           ...prev,
           [fieldName]: "Please upload a PDF, PNG, or JPEG. WebP is not supported.",
         }));
-        setPreviews((prev) => ({ ...prev, [fieldName]: null }));
+        setSelectedSupportingFiles((prev) => ({ ...prev, [fieldName]: null }));
         e.target.value = "";
         return;
       }
@@ -195,28 +199,24 @@ export function Step8UploadSigned({
           [fieldName]: message,
         }));
         toast.error(message);
-        setPreviews((prev) => ({ ...prev, [fieldName]: null }));
+        setSelectedSupportingFiles((prev) => ({ ...prev, [fieldName]: null }));
         e.target.value = "";
         return;
       }
 
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setPreviews((prev) => ({
-          ...prev,
-          [fieldName]: event.target?.result as string,
-        }));
-      };
-      reader.readAsDataURL(file);
+      setSelectedSupportingFiles((prev) => ({ ...prev, [fieldName]: file }));
+    } else {
+      setSelectedSupportingFiles((prev) => ({ ...prev, [fieldName]: null }));
     }
   };
 
   const handleFilePreview = (
-    e: React.ChangeEvent<HTMLInputElement>,
+    e: ChangeEvent<HTMLInputElement>,
     fieldName: string,
   ) => {
     const file = e.target.files?.[0];
     setFileErrors((prev) => ({ ...prev, [fieldName]: null }));
+    setSubmitError(null);
 
     if (file) {
       // Validate file type
@@ -226,7 +226,7 @@ export function Step8UploadSigned({
           ...prev,
           [fieldName]: "Please upload a PDF document.",
         }));
-        setPreviews((prev) => ({ ...prev, [fieldName]: null }));
+        setSelectedSignedFiles((prev) => ({ ...prev, [fieldName]: null }));
         e.target.value = ""; // Clear input
         return;
       }
@@ -238,19 +238,14 @@ export function Step8UploadSigned({
           [fieldName]: message,
         }));
         toast.error(message);
-        setPreviews((prev) => ({ ...prev, [fieldName]: null }));
+        setSelectedSignedFiles((prev) => ({ ...prev, [fieldName]: null }));
         e.target.value = "";
         return;
       }
 
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setPreviews((prev) => ({
-          ...prev,
-          [fieldName]: event.target?.result as string,
-        }));
-      };
-      reader.readAsDataURL(file);
+      setSelectedSignedFiles((prev) => ({ ...prev, [fieldName]: file }));
+    } else {
+      setSelectedSignedFiles((prev) => ({ ...prev, [fieldName]: null }));
     }
   };
 
@@ -258,29 +253,31 @@ export function Step8UploadSigned({
     await redirectToPreviousStep(applicationId, 8);
   };
 
-  const handleSubmitAction = async (
-    _prevState: FormState | null,
-    formData: FormData,
-  ): Promise<FormState> => {
-    setIsUploading(true);
-    setUploadError(null);
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
+    setSubmitError(null);
 
     try {
       const unattachedSupportingDocs = missingSupportingDocuments.filter((document) => {
-        const file = formData.get(document.inputName) as File | null;
-        return !(file && file.size > 0 && file.name);
+        const file = selectedSupportingFiles[document.key];
+        const hasPersisted = !!persistedMediaData[document.key]?.storagePath;
+        return !(file && file.size > 0) && !hasPersisted;
       });
 
       if (unattachedSupportingDocs.length > 0) {
-        setIsUploading(false);
+        setIsSubmitting(false);
         const missingLabels = unattachedSupportingDocs.map((doc) => doc.label.replace(" *", ""));
-        return {
-          error: `Please upload the following required supporting document(s): ${missingLabels.join(", ")}`,
-        };
+        setSubmitError(
+          `Please upload the following required supporting document(s): ${missingLabels.join(", ")}`,
+        );
+        return;
       }
 
       const missingDocuments = requiredDocuments.filter((document) => {
-        const file = formData.get(document.inputName) as File | null;
+        const file = selectedSignedFiles[document.key];
         return !(
           (file && file.size > 0) ||
           !!persistedSignedDocuments[document.key]?.storagePath
@@ -288,17 +285,18 @@ export function Step8UploadSigned({
       });
 
       if (missingDocuments.length > 0) {
-        setIsUploading(false);
+        setIsSubmitting(false);
         const missingLabels = missingDocuments.map((doc) => doc.label.replace(" *", ""));
-        return {
-          error: `Please upload the following required signed documents: ${missingLabels.join(", ")}`,
-        };
+        setSubmitError(
+          `Please upload the following required signed documents: ${missingLabels.join(", ")}`,
+        );
+        return;
       }
 
-      const updatedMediaData: Record<string, any> = { ...(initialMediaData || {}) };
+      const nextMediaData: MediaData = { ...persistedMediaData };
 
       for (const document of missingSupportingDocuments) {
-        const file = formData.get(document.inputName) as File | null;
+        const file = selectedSupportingFiles[document.key];
         if (!file || file.size === 0) continue;
 
         try {
@@ -308,24 +306,29 @@ export function Step8UploadSigned({
             `${document.uploadFieldPrefix}_${applicationId}`
           );
 
-          updatedMediaData[document.key] = {
+          nextMediaData[document.key] = {
             fileName: file.name,
             storagePath: result.storagePath,
             uploadedAt: new Date().toISOString(),
             fileId: result.fileId,
           };
+          setPersistedMediaData({ ...nextMediaData });
+          setSelectedSupportingFiles((prev) => ({ ...prev, [document.key]: null }));
         } catch (error: any) {
-          setIsUploading(false);
-          return {
-            error: `${document.label.replace(" *", "")} upload failed: ${error.message}`,
-          };
+          setIsSubmitting(false);
+          setSubmitError(
+            `${document.label.replace(" *", "")} upload failed: ${error.message}`,
+          );
+          return;
         }
       }
 
-      const uploadedSignedDocuments: SignedDocumentsData = {};
+      const nextSignedDocuments: SignedDocumentsData = {
+        ...persistedSignedDocuments,
+      };
 
       for (const document of requiredDocuments) {
-        const file = formData.get(document.inputName) as File | null;
+        const file = selectedSignedFiles[document.key];
         if (!file || file.size === 0) continue;
 
         try {
@@ -335,78 +338,67 @@ export function Step8UploadSigned({
             `${document.uploadFieldPrefix}_${applicationId}`,
           );
 
-          uploadedSignedDocuments[document.key] = {
+          nextSignedDocuments[document.key] = {
             fileName: file.name,
             storagePath: result.storagePath,
             uploadedAt: new Date().toISOString(),
             fileId: result.fileId,
           };
+          setPersistedSignedDocuments({ ...nextSignedDocuments });
+          setSelectedSignedFiles((prev) => ({ ...prev, [document.key]: null }));
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } catch (error: any) {
-          setIsUploading(false);
-          return {
-            error: `${document.label.replace(" *", "")} upload failed: ${error.message}`,
-          };
+          setIsSubmitting(false);
+          setSubmitError(
+            `${document.label.replace(" *", "")} upload failed: ${error.message}`,
+          );
+          return;
         }
       }
 
-      const finalSignedDocuments: SignedDocumentsData = {
-        ...persistedSignedDocuments,
-        ...uploadedSignedDocuments,
-      };
-
-      setPersistedSignedDocuments(finalSignedDocuments);
-
       const stepDataToSubmit: Record<string, any> = {
-        signedDocuments: finalSignedDocuments,
+        signedDocuments: nextSignedDocuments,
       };
       if (missingSupportingDocuments.length > 0) {
-        stepDataToSubmit.media = updatedMediaData;
+        stepDataToSubmit.media = nextMediaData;
       }
 
       // Submit the application with the collected signed documents data
       const result = await submitApplication(applicationId, stepDataToSubmit);
 
-      setIsUploading(false);
-      return result;
+      setIsSubmitting(false);
+      if (result?.error) {
+        setSubmitError(result.error);
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
-      // In Next.js server actions, redirect() throws a special error.
-      // We must not catch it if we want the redirect to work.
-      // However, since this is called in a client action, we can't easily distinguish it without imports.
-      // But submitApplication already handles the redirect.
-
-      console.error("Submission error:", error);
-      setIsUploading(false);
-
-      // If the error message is just about redirect, we can ignore it or re-throw
-      if (error.message?.includes("NEXT_REDIRECT")) {
+      if (
+        error?.digest?.startsWith("NEXT_REDIRECT") ||
+        error?.message?.includes("NEXT_REDIRECT")
+      ) {
         throw error;
       }
 
-      return {
-        error: "An error occurred during submission. Please try again.",
-      };
+      console.error("Submission error:", error);
+      setIsSubmitting(false);
+      setSubmitError("An error occurred during submission. Please try again.");
     }
   };
-
-  const [state, formAction, isPending] = useActionState(
-    handleSubmitAction,
-    null,
-  );
 
   const isReadyToSubmit =
     requiredDocuments.every(
       (document) =>
         !!persistedSignedDocuments[document.key]?.storagePath ||
-        !!previews[document.key],
+        !!selectedSignedFiles[document.key],
     ) &&
     missingSupportingDocuments.every(
-      (document) => !!previews[document.key],
+      (document) =>
+        !!persistedMediaData[document.key]?.storagePath ||
+        !!selectedSupportingFiles[document.key],
     );
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6">
       <div>
         <h3 className="text-lg font-semibold">Upload Signed Documents</h3>
         <p className="text-sm text-muted-foreground">
@@ -454,7 +446,8 @@ export function Step8UploadSigned({
 
           <div className="space-y-4">
             {missingSupportingDocuments.map((document) => {
-              const hasPreview = !!previews[document.key];
+              const selectedFile = selectedSupportingFiles[document.key];
+              const persistedDoc = persistedMediaData[document.key];
 
               return (
                 <div className="rounded-lg border bg-card p-4" key={document.key}>
@@ -487,10 +480,16 @@ export function Step8UploadSigned({
                     </p>
                   )}
 
-                  {hasPreview && (
+                  {(selectedFile || persistedDoc?.storagePath) && (
                     <div className="mt-2 flex items-center gap-1.5 text-xs text-green-600 font-medium">
                       <span>✓</span>
-                      <span>Selected for upload</span>
+                      <span>
+                        {selectedFile
+                          ? `Selected for upload: ${selectedFile.name}`
+                          : persistedDoc?.fileName
+                            ? `Uploaded: ${persistedDoc.fileName}`
+                            : "Previously uploaded"}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -502,9 +501,8 @@ export function Step8UploadSigned({
 
       <div className="space-y-6">
         {requiredDocuments.map((document) => {
-          const hasPreview = !!previews[document.key];
-          const hasPersisted =
-            !!persistedSignedDocuments[document.key]?.storagePath;
+          const selectedFile = selectedSignedFiles[document.key];
+          const persistedDoc = persistedSignedDocuments[document.key];
 
           return (
             <div className="rounded-lg border p-4" key={document.key}>
@@ -540,11 +538,15 @@ export function Step8UploadSigned({
                 </p>
               )}
 
-              {(hasPreview || hasPersisted) && (
+              {(selectedFile || persistedDoc?.storagePath) && (
                 <div className="mt-3 flex items-center gap-2 text-sm text-green-600">
                   <span>✓</span>
                   <span>
-                    {hasPreview ? "New file selected" : "Previously uploaded"}
+                    {selectedFile
+                      ? `Selected for upload: ${selectedFile.name}`
+                      : persistedDoc?.fileName
+                        ? `Uploaded: ${persistedDoc.fileName}`
+                        : "Previously uploaded"}
                   </span>
                 </div>
               )}
@@ -563,11 +565,9 @@ export function Step8UploadSigned({
       </div>
 
       {/* Error Display */}
-      {(state?.error || uploadError) && (
+      {submitError && (
         <div className="rounded-md bg-destructive/15 p-4">
-          <p className="text-sm text-destructive">
-            {state?.error || uploadError}
-          </p>
+          <p className="text-sm text-destructive">{submitError}</p>
         </div>
       )}
 
@@ -579,10 +579,10 @@ export function Step8UploadSigned({
         </Button>
         <Button
           type="submit"
-          disabled={isPending || isUploading || !isReadyToSubmit}
+          disabled={isSubmitting || !isReadyToSubmit}
           className="bg-green-600 hover:bg-green-700"
         >
-          {isPending || isUploading ? "Submitting..." : "Complete Application"}
+          {isSubmitting ? "Submitting..." : "Complete Application"}
         </Button>
       </div>
     </form>
